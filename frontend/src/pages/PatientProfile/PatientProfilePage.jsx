@@ -22,6 +22,7 @@ import ScanPrescriptionModal from '../../components/op/ScanPrescriptionModal';
 import BulkScanPrescriptionModal from '../../components/patientProfile/BulkScanPrescriptionModal';
 import PrescriptionDocumentViewer from '../../components/op/PrescriptionDocumentViewer';
 import patientProfileApi from '../../services/patientProfileApi';
+import ChangeBillDateButton from '../../components/billing/ChangeBillDateButton';
 import { hasAnyPermission } from '../../constants/permissions';
 import '../../styles/patient360.css';
 
@@ -359,7 +360,19 @@ export default function PatientProfilePage() {
               title="Billing History" filename={`Billing-History-${id}`} loading={billQ.isLoading} rows={billQ.data || []}
               columns={[
                 { key: 'billNumber', header: 'Bill #' },
-                { key: 'createdAt', header: 'Date', render: (r) => d(r.createdAt) },
+                {
+                  key: 'createdAt',
+                  header: 'Date',
+                  render: (r) => (
+                    <div>
+                      <span>{d(r.createdAt)}</span>
+                      <ChangeBillDateButton
+                        bill={r}
+                        queryKeys={[['patientProfile', 'billing', id]]}
+                      />
+                    </div>
+                  ),
+                },
                 { key: 'billType', header: 'Type' },
                 { key: 'totalAmount', header: 'Total', render: (r) => money(r.totalAmount) },
                 { key: 'paidAmount', header: 'Paid', render: (r) => money(r.paidAmount) },

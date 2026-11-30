@@ -31,7 +31,8 @@ const {
   pharmacistBillScopeError,
 } = require("../utils/billingAccess");
 const { linesFromAdmission, sumLines } = require("../utils/ipAdvance");
-const { isSuperAdmin } = require("../utils/roles");
+const { isSuperAdmin, normalizeRole } = require("../utils/roles");
+const { isThangamHospital } = require("../utils/hospitalA");
 const {
   asObjectId,
   asMoney,
@@ -623,9 +624,19 @@ exports.createBill = asyncHandler(async (req, res, next) => {
   });
 });
 
+const callerCanChangeBillDate = async (req) => {
+  if (isSuperAdmin(req.user?.role)) return true;
+  if (normalizeRole(req.user?.role) !== "Admin") return false;
+  const org = req.organization || req.tenant?.organization || null;
+  if (isThangamHospital(org)) return true;
+  const Branding = require("../models/Branding");
+  const branding = await Branding.findOne().select("hospitalName").lean();
+  return isThangamHospital(org, branding?.hospitalName);
+};
+
 exports.updateBillDate = asyncHandler(async (req, res, next) => {
-  if (!isSuperAdmin(req.user?.role)) {
-    return next(new ErrorResponse("Only Super Admin can change the bill date", 403));
+  if (!(await callerCanChangeBillDate(req))) {
+    return next(new ErrorResponse("Only Super Admin, or Thangam Admin, can change the bill date", 403));
   }
   const billId = asObjectId(req.params.id);
   if (!billId) return next(new ErrorResponse("Bill not found", 404));
@@ -645,10 +656,15 @@ exports.updateBillDate = asyncHandler(async (req, res, next) => {
   }
 
   const reason = String(req.body.reason || "Bill date corrected").trim().slice(0, 200);
+  // createdAt is immutable under Mongoose timestamps, so write the invoice date
+  // on the collection, then record who changed it.
+  await Bill.collection.updateOne(
+    { _id: bill._id },
+    { $set: { createdAt: nextDate } },
+  );
   await Bill.updateOne(
     { _id: bill._id },
     {
-      $set: { createdAt: nextDate },
       $push: {
         billDateHistory: {
           previousDate,
@@ -671,7 +687,6 @@ exports.updateBillDate = asyncHandler(async (req, res, next) => {
         },
       },
     },
-    { timestamps: false, overwriteImmutable: true },
   );
 
   const updated = await Bill.findById(bill._id)

@@ -4,7 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 import Modal from '../common/Modal';
-import { isSuperAdmin } from '../../utils/roles';
+import { isSuperAdmin, normalizeRole } from '../../utils/roles';
+import { isThangamHospital } from '../../utils/hospitalA';
+import { useBranding } from '../../hooks/useBranding';
 
 const toLocalInput = (value) => {
   const date = new Date(value);
@@ -13,16 +15,19 @@ const toLocalInput = (value) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/** Super Admin only. Changes the invoice date shown on the bill and on print. */
-export default function ChangeBillDateButton({ bill, onChanged, queryKeys = [] }) {
+/** Super Admin everywhere. Thangam Admin can change the invoice date too. */
+export default function ChangeBillDateButton({ bill, onChanged, queryKeys = [], className = '' }) {
   const user = useSelector((s) => s.auth?.user);
+  const { branding } = useBranding();
+  const thangamAdmin = normalizeRole(user?.role) === 'Admin' && isThangamHospital(user?.organization, branding);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [reason, setReason] = useState('');
+  const billId = bill?._id || bill?.id;
 
   const saveMut = useMutation({
-    mutationFn: () => api.put(`/billing/${bill._id}/bill-date`, {
+    mutationFn: () => api.put(`/billing/${billId}/bill-date`, {
       billDate: new Date(draft).toISOString(),
       reason,
     }).then((r) => r.data),
@@ -31,14 +36,14 @@ export default function ChangeBillDateButton({ bill, onChanged, queryKeys = [] }
       setOpen(false);
       qc.invalidateQueries({ queryKey: ['bills'] });
       qc.invalidateQueries({ queryKey: ['billStats'] });
-      if (bill?._id) qc.invalidateQueries({ queryKey: ['bill', bill._id] });
+      if (billId) qc.invalidateQueries({ queryKey: ['bill', billId] });
       queryKeys.forEach((key) => qc.invalidateQueries({ queryKey: key }));
       onChanged?.(res);
     },
     onError: (err) => toast.error(err.response?.data?.message || 'Could not change the bill date'),
   });
 
-  if (!isSuperAdmin(user) || !bill?._id) return null;
+  if ((!isSuperAdmin(user) && !thangamAdmin) || !billId) return null;
 
   return (
     <>
@@ -50,7 +55,7 @@ export default function ChangeBillDateButton({ bill, onChanged, queryKeys = [] }
           setReason('');
           setOpen(true);
         }}
-        className="mt-1 inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200"
+        className={className || 'mt-1 inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200'}
       >
         Change bill date
       </button>
@@ -71,7 +76,7 @@ export default function ChangeBillDateButton({ bill, onChanged, queryKeys = [] }
             {bill.patient?.name ? ` · ${bill.patient.name}` : ''}
           </p>
           <p className="text-xs text-gray-500">
-            This date is printed on the invoice. Only Super Admin can change it.
+            This date is printed on the invoice. Super Admin can change it. At Thangam, Admin can change it too.
           </p>
           <div>
             <label className="block text-sm font-medium mb-1">New bill date</label>

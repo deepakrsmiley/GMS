@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import Modal from '../common/Modal';
 import LoadingSpinner from '../common/LoadingSpinner';
 import patientProfileApi from '../../services/patientProfileApi';
+import ChangeBillDateButton from '../billing/ChangeBillDateButton';
 
 function Accordion({ title, count, children, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -117,7 +118,19 @@ export default function AdmissionDetailModal({ patientId, admissionId, onClose }
 
           <Accordion title="Final Bill" count={data.bills?.length || 0}>
             {(data.bills || []).map((b) => (
-              <Row key={b._id} label={b.billNumber} value={`₹${b.totalAmount} • Paid ₹${b.paidAmount} • Due ₹${b.dueAmount}`} />
+              <Row
+                key={b._id}
+                label={b.billNumber}
+                value={(
+                  <span className="inline-flex flex-col items-end">
+                    <span>{`₹${b.totalAmount} • Paid ₹${b.paidAmount} • Due ₹${b.dueAmount}`}</span>
+                    <ChangeBillDateButton
+                      bill={b}
+                      queryKeys={[['admissionDetail', patientId, admissionId]]}
+                    />
+                  </span>
+                )}
+              />
             ))}
           </Accordion>
         </div>

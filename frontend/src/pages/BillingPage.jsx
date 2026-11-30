@@ -256,6 +256,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
     const [showPrintPreview, setShowPrintPreview] = useState(null);
     const [showEditBill, setShowEditBill] = useState(false);
     const [editBillId, setEditBillId] = useState(null);
+    const [editBillHead, setEditBillHead] = useState(null);
     const [editItems, setEditItems] = useState([]);
     const [editDiscount, setEditDiscount] = useState(0);
     const [editReason, setEditReason] = useState('');
@@ -657,6 +658,12 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
     const openEditBill = (bill) => {
       setShowDetail(null);
       setEditBillId(bill._id);
+      setEditBillHead({
+        _id: bill._id,
+        billNumber: bill.billNumber,
+        createdAt: bill.createdAt,
+        patient: bill.patient,
+      });
       setEditItems((bill.items || []).map((item) => ({
         ...item,
         medicine: item.medicine?._id || item.medicine,
@@ -1435,6 +1442,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
                           <td>
                             <button type="button" className="bl-inv" onClick={() => setShowDetail(r._id)}>{r.billNumber}</button>
                             <span className="bl-date">{fmtDate(r.createdAt)}</span>
+                            <ChangeBillDateButton bill={r} className="bl-date-btn" />
                           </td>
                           <td>
                             <div className="bl-pname">{r.patient?.name || '—'}</div>
@@ -1445,7 +1453,6 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
                           <td>{formatDoctor(r.doctor?.name)}</td>
                           <td>
                             <div>{fmtTime(r.createdAt)}</div>
-                            <ChangeBillDateButton bill={r} />
                           </td>
                           <td><span className="bl-amt">{fmt(r.totalAmount)}</span></td>
                           <td><span className="bl-paid">{fmt(r.paidAmount)}</span></td>
@@ -2385,6 +2392,17 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 
         <Modal isOpen={showEditBill} onClose={() => { setShowEditBill(false); setEditBillId(null); }} title="Edit Bill" size="full">
           <div className="p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-gray-500">{editBillHead?.billNumber || 'Bill'}</p>
+              <ChangeBillDateButton
+                bill={editBillHead}
+                onChanged={(res) => {
+                  if (res?.data?.createdAt) {
+                    setEditBillHead((prev) => (prev ? { ...prev, createdAt: res.data.createdAt } : prev));
+                  }
+                }}
+              />
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Add Medicine</label>

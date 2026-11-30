@@ -6,6 +6,7 @@ import { Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 import InvoicePrint from '../billing/InvoicePrint';
+import ChangeBillDateButton from '../billing/ChangeBillDateButton';
 import { hasPermission } from '../../constants/permissions';
 import { istCalendarDate } from '../../utils/istDate';
 
@@ -175,6 +176,11 @@ export default function DailyMedicineBilling({ admission, showEmpty = false }) {
                   {' · '}{(bill.paymentMode || 'cash').toUpperCase()}
                   {' · '}{bill.status || 'paid'}
                 </p>
+                <ChangeBillDateButton
+                  bill={bill}
+                  onChanged={refresh}
+                  queryKeys={admission?._id ? [['admission', admission._id], ['ip-admission', admission._id]] : []}
+                />
               </div>
               {canReprint && (
                 <button
