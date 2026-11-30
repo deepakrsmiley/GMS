@@ -26,6 +26,16 @@ export const isSrinivasaHospital = (org) => {
 export const usesStructuredDob = (org, branding) => isThangamHospital(org, branding);
 
 const THANGAM_NAME_RX = /thangam/i;
+const METTALA_NAME_RX = /mettala/i;
+
+/** Purchase invoice photo import is only for Mettala Medical Center. */
+export const isMettalaHospital = (org, branding) => {
+  if (org && !isPlatformOrg(org)) {
+    if (METTALA_NAME_RX.test(String(org.name || ''))) return true;
+    if (METTALA_NAME_RX.test(String(org.code || ''))) return true;
+  }
+  return METTALA_NAME_RX.test(String(branding?.hospitalName || ''));
+};
 
 /** Thangam prints OP pads onto pre-printed letterhead paper. */
 export const isThangamHospital = (org, branding) => {

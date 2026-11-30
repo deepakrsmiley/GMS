@@ -3,6 +3,7 @@ import {
   Printer, Download, Receipt, Pill, Edit3, CreditCard, Ban, History, Loader2,
 } from 'lucide-react';
 import '../../styles/invoiceDetail.css';
+import ChangeBillDateButton from './ChangeBillDateButton';
 
 const fmt = (n) =>
   `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -265,6 +266,7 @@ export default function InvoiceDetailPanel({
               <Edit3 size={15} /> Edit Bill
             </button>
           )}
+          <ChangeBillDateButton bill={detailData} />
           <button type="button" className="inv-detail__btn inv-detail__btn--primary" onClick={() => onPrintPreview?.(detailData._id)}>
             <Printer size={15} /> Print Preview
           </button>

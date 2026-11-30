@@ -16,6 +16,7 @@ const {
   getValuation,
   getReports,
   getDashboardCards,
+  importInvoicePreview,
 } = require('../controllers/purchaseController');
 
 const router = express.Router();
@@ -39,6 +40,8 @@ router.post('/returns/preview', RECORD, previewReturn);
 router.post('/returns', RECORD, createReturn);
 router.get('/returns/:id', VIEW, getReturn);
 router.post('/returns/:id/cancel', RECORD, cancelReturn);
+
+router.post('/import-preview', RECORD, importInvoicePreview);
 
 router.route('/')
   .get(VIEW, listPurchases)

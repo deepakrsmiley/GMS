@@ -20,6 +20,16 @@ const isPlatformOrg = (org) => {
 
 const isClientOrg = (org) => !!(org && !isPlatformOrg(org));
 
+const METTALA_NAME_RX = /mettala/i;
+
+const isMettalaHospital = (org, brandingName = '') => {
+  if (org && !isPlatformOrg(org)) {
+    if (METTALA_NAME_RX.test(String(org.name || ''))) return true;
+    if (METTALA_NAME_RX.test(String(org.code || ''))) return true;
+  }
+  return METTALA_NAME_RX.test(String(brandingName || ''));
+};
+
 const isSrinivasaHospital = (org) => {
   if (!org || isPlatformOrg(org)) return false;
   return String(org.code || '').toUpperCase() === HOSPITAL_B_CODE
@@ -71,6 +81,7 @@ module.exports = {
   isPlatformOrg,
   isClientOrg,
   isSrinivasaHospital,
+  isMettalaHospital,
   clientOrgs,
   pickHospitalA,
   isHospitalA,

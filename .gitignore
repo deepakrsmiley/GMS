@@ -20,6 +20,7 @@ dist/
 
 # Private medical document storage (authenticated download only)
 backend/uploads/
+backend/tessdata/
 
 # OS
 .DS_Store

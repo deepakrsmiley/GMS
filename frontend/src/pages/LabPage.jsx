@@ -13,6 +13,7 @@ import DataTable from '../components/common/DataTable';
 import LabReportTemplate from '../components/lab/LabReportTemplate';
 import LabOrderCreateModal from '../components/lab/LabOrderCreateModal';
 import LabCollectPaymentModal from '../components/lab/LabCollectPaymentModal';
+import ChangeBillDateButton from '../components/billing/ChangeBillDateButton';
 import LabDayReport, { LabDateRangeBar, labRangeFromPreset } from '../components/lab/LabDayReport';
 import WorkflowStrip from '../components/workflow/WorkflowStrip';
 import {
@@ -749,9 +750,12 @@ export default function LabPage() {
       key: 'createdAt',
       header: 'Billed',
       render: (r) => (
-        <span className="text-xs text-gray-500">
-          {r.createdAt ? new Date(r.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
-        </span>
+        <div>
+          <span className="text-xs text-gray-500">
+            {r.createdAt ? new Date(r.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
+          </span>
+          <ChangeBillDateButton bill={r} queryKeys={[['labBills']]} />
+        </div>
       ),
     },
     {

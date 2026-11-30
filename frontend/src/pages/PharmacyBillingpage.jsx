@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import ChangeBillDateButton from "../components/billing/ChangeBillDateButton";
 import { useSelector } from "react-redux";
 import { shiftById, shiftIdForInstant, shiftsForOrganization } from "../utils/hospitalShifts";
 
@@ -1614,12 +1615,15 @@ function BillsList({ bills, loading, onEdit, onPay, onRefresh }) {
                   </td>
                   <td style={tdS}>{b.patient?.name || "—"}</td>
                   <td style={tdS}>
-                    {new Date(b.createdAt).toLocaleString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    <div>
+                      {new Date(b.createdAt).toLocaleString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                    <ChangeBillDateButton bill={b} onChanged={onRefresh} />
                   </td>
                   <td style={tdS}>
                     <ShiftBadge shift={shiftIdForInstant(b.createdAt, schedule)} schedule={schedule} />

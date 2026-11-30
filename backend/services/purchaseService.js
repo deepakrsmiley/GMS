@@ -541,6 +541,7 @@ exports.createPurchase = async (req) => {
       appliedCredit: pay.credit,
       referenceNumber: String(body.referenceNumber || '').trim(),
       notes: String(body.notes || '').trim(),
+      sourceDocument: /^[0-9a-f-]{36}$/i.test(String(body.sourceDocument || '')) ? String(body.sourceDocument) : '',
       gstMode,
       items: lines.map((line) => ({
         medicine: line.medicine._id,

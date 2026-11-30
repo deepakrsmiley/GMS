@@ -31,6 +31,7 @@ const {
   pharmacistBillScopeError,
 } = require("../utils/billingAccess");
 const { linesFromAdmission, sumLines } = require("../utils/ipAdvance");
+const { isSuperAdmin } = require("../utils/roles");
 const {
   asObjectId,
   asMoney,
@@ -619,6 +620,69 @@ exports.createBill = asyncHandler(async (req, res, next) => {
     } catch (error) {
       logger.warn(`Bill notification skipped for ${bill.billNumber}: ${error.message}`);
     }
+  });
+});
+
+exports.updateBillDate = asyncHandler(async (req, res, next) => {
+  if (!isSuperAdmin(req.user?.role)) {
+    return next(new ErrorResponse("Only Super Admin can change the bill date", 403));
+  }
+  const billId = asObjectId(req.params.id);
+  if (!billId) return next(new ErrorResponse("Bill not found", 404));
+  const bill = await Bill.findById(billId);
+  if (!bill) return next(new ErrorResponse("Bill not found", 404));
+
+  const nextDate = new Date(req.body.billDate);
+  if (Number.isNaN(nextDate.getTime())) {
+    return next(new ErrorResponse("Enter a valid bill date", 400));
+  }
+  if (nextDate.getTime() > Date.now() + 60 * 1000) {
+    return next(new ErrorResponse("Bill date cannot be in the future", 400));
+  }
+  const previousDate = bill.createdAt ? new Date(bill.createdAt) : null;
+  if (previousDate && Math.abs(nextDate.getTime() - previousDate.getTime()) < 60 * 1000) {
+    return next(new ErrorResponse("That is already the bill date", 400));
+  }
+
+  const reason = String(req.body.reason || "Bill date corrected").trim().slice(0, 200);
+  await Bill.updateOne(
+    { _id: bill._id },
+    {
+      $set: { createdAt: nextDate },
+      $push: {
+        billDateHistory: {
+          previousDate,
+          newDate: nextDate,
+          changedBy: req.user._id,
+          changedByName: req.user.name || "",
+          reason,
+          changedAt: new Date(),
+        },
+        editHistory: {
+          billNumber: bill.billNumber,
+          user: req.user._id,
+          userName: req.user.name || "",
+          editTime: new Date(),
+          actionType: "Bill date changed",
+          field: "createdAt",
+          previousValue: previousDate,
+          newValue: nextDate,
+          reason,
+        },
+      },
+    },
+    { timestamps: false, overwriteImmutable: true },
+  );
+
+  const updated = await Bill.findById(bill._id)
+    .populate("patient", "patientId name phone")
+    .populate("doctor", "name")
+    .populate("department", "name");
+
+  res.status(200).json({
+    success: true,
+    data: updated,
+    message: `Bill date updated for ${bill.billNumber}.`,
   });
 });
 

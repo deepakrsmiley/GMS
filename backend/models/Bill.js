@@ -100,6 +100,14 @@ const { applyOrganizationScope } = require('../plugins/organizationScope');
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     originalData: mongoose.Schema.Types.Mixed,
     editHistory: [billEditHistorySchema],
+    billDateHistory: [{
+      previousDate: Date,
+      newDate: Date,
+      changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      changedByName: String,
+      reason: String,
+      changedAt: { type: Date, default: Date.now },
+    }],
     printHistory: [billPrintHistorySchema],
     printCount: { type: Number, default: 0 },
   }, { timestamps: true });

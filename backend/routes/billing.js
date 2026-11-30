@@ -5,6 +5,7 @@ const {
   getBill,
   createBill,
   updateBill,
+  updateBillDate,
   cancelBill,
   recordPayment,
   printInvoice,
@@ -57,6 +58,7 @@ router.route('/')
   .get(VIEW_BILLING, getBills)
   .post(CREATE_BILLING, createBill);
 
+router.put('/:id/bill-date', VIEW_BILLING, updateBillDate);
 router.route('/:id')
   .get(getBill)
   .put(UPDATE_BILLING, updateBill);

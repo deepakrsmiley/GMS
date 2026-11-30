@@ -59,6 +59,7 @@ const purchaseSchema = new mongoose.Schema({
   appliedCredit: { type: Number, default: 0 },
   referenceNumber: String,
   notes: String,
+  sourceDocument: String,
   gstMode: { type: String, enum: ['intra', 'inter'], default: 'intra' },
   items: [purchaseItemSchema],
   grossPurchaseValue: { type: Number, default: 0 },

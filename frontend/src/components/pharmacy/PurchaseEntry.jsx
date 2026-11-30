@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
 import { Plus, Trash2 } from 'lucide-react';
 import api from '../../services/api';
+import { useBranding } from '../../hooks/useBranding';
+import { isMettalaHospital } from '../../utils/hospitalA';
 import { inr, previewBill } from '../../utils/purchaseMoney';
+import PurchaseInvoiceImport from './PurchaseInvoiceImport';
 
 const todayInput = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -48,6 +52,9 @@ const rateForUnit = (pieceRate, unit, packSize) => {
 };
 
 export default function PurchaseEntry({ onSaved }) {
+  const { user } = useSelector((s) => s.auth);
+  const { branding } = useBranding();
+  const mettala = isMettalaHospital(user?.organization, branding);
   const [header, setHeader] = useState({
     supplier: '',
     supplierInvoiceNumber: '',
@@ -312,6 +319,15 @@ export default function PurchaseEntry({ onSaved }) {
             <h2>Medicines</h2>
             <p>Buy adds stock. Return takes that amount off this bill and reduces stock you already have.</p>
           </div>
+          {mettala && (
+            <PurchaseInvoiceImport
+              suppliers={suppliers}
+              gstMode={header.gstMode}
+              paymentType={header.paymentType}
+              paymentStatus={header.paymentStatus}
+              onLoaded={(purchase) => onSaved?.(purchase, false)}
+            />
+          )}
         </header>
         <div className="pur-card__body">
           <div className="pur-lines">

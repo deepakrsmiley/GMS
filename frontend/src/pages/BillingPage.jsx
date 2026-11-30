@@ -15,6 +15,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
   import InvoicePrint from '../components/billing/InvoicePrint';
   import PaymentReceipt from '../components/billing/PaymentReceipt';
   import InvoiceDetailPanel from '../components/billing/InvoiceDetailPanel';
+  import ChangeBillDateButton from '../components/billing/ChangeBillDateButton';
   import SplitPaymentBox, {
     emptySplitParts,
     RecordPaymentForm,
@@ -1442,7 +1443,10 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
                           <td><span className={`bl-type ${badge.cls}`}>{badge.label}</span></td>
                           <td>{r.department?.name || '—'}</td>
                           <td>{formatDoctor(r.doctor?.name)}</td>
-                          <td>{fmtTime(r.createdAt)}</td>
+                          <td>
+                            <div>{fmtTime(r.createdAt)}</div>
+                            <ChangeBillDateButton bill={r} />
+                          </td>
                           <td><span className="bl-amt">{fmt(r.totalAmount)}</span></td>
                           <td><span className="bl-paid">{fmt(r.paidAmount)}</span></td>
                           <td><span className={`bl-due ${r.dueAmount > 0 ? 'bl-due--warn' : 'bl-due--ok'}`}>{fmt(r.dueAmount)}</span></td>
