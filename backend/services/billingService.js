@@ -467,41 +467,135 @@ exports.getPatientBillableCharges = async (patientId, options = {}) => {
   };
 };
 
-exports.getPendingDischargeBilling = async () => {
-  // Admitted (in-stay) + discharged-but-not-yet-billed IP admissions
-  const admissions = await IPAdmission.find({
-    status: { $in: ['admitted', 'discharged'] },
-  })
-    .populate('patient', 'patientId name phone age gender')
-    .populate('doctor', 'name')
-    .populate('department', 'name')
-    .populate('bed', 'bedNumber type dailyRate')
-    .sort('-admissionDate')
-    .limit(100);
+const ADMISSION_LIST_FIELDS = [
+  'admissionNumber',
+  'patient',
+  'doctor',
+  'department',
+  'bed',
+  'admissionDate',
+  'dischargeDate',
+  'status',
+  'serviceUsages._id',
+  'serviceUsages.quantity',
+  'serviceUsages.unitPrice',
+  'advanceAmount',
+  'advances.amount',
+  'advances.paidAt',
+  'advances.mode',
+  'advancePaymentMode',
+].join(' ');
 
+const listAdmissions = (filter, sort, limit) => IPAdmission.find(filter)
+  .select(ADMISSION_LIST_FIELDS)
+  .populate('patient', 'patientId name phone age gender')
+  .populate('doctor', 'name')
+  .populate('department', 'name')
+  .populate('bed', 'bedNumber type dailyRate')
+  .sort(sort)
+  .limit(limit)
+  .lean();
+
+const billedIpRefsByPatient = (bills) => {
+  const byPatient = new Map();
+  bills.forEach((bill) => {
+    const key = String(bill.patient);
+    if (!byPatient.has(key)) byPatient.set(key, new Set());
+    const refs = byPatient.get(key);
+    (bill.items || []).forEach((item) => {
+      if (item.referenceModel !== 'IPAdmission') return;
+      if (item.referenceId) refs.add(`IPAdmission:${item.referenceId}`);
+      (item.sourceIds || []).forEach((id) => {
+        if (id) refs.add(`IPAdmission:${id}`);
+      });
+    });
+  });
+  return byPatient;
+};
+
+const withMissingAdvance = (bill, advanceTotal) => {
+  const total = round2(bill.totalAmount);
+  const paid = round2(bill.paidAmount);
+  const due = round2(Math.max(total - paid - advanceTotal, 0));
+  let status = bill.status;
+  if (due <= 0.009) status = 'paid';
+  else if (paid > 0 || advanceTotal > 0) status = 'partial';
+  return {
+    ...bill,
+    advanceAmount: advanceTotal,
+    dueAmount: due,
+    status,
+  };
+};
+
+exports.getPendingDischargeBilling = async () => {
+  // Read-only list. Do not load full admission charts or each patient's bill
+  // history one by one — that scan exceeded the gateway timeout (504) and
+  // also blocked /billing/stats, so today's collection showed as 0.
+  const openDue = await Bill.find({
+    billType: 'ip',
+    ipDailyMedicine: { $ne: true },
+    status: { $nin: ['cancelled', 'refunded'] },
+    dueAmount: { $gt: 0.009 },
+    ipAdmission: { $ne: null },
+  }).select('ipAdmission').limit(500).lean();
+
+  const openDueIds = [...new Set(openDue.map((bill) => bill.ipAdmission).filter(Boolean))];
+
+  const [admitted, recentDischarged, dueAdmissions] = await Promise.all([
+    listAdmissions({ status: 'admitted' }, '-admissionDate', 400),
+    listAdmissions({ status: 'discharged' }, '-dischargeDate', 300),
+    openDueIds.length
+      ? listAdmissions(
+        { _id: { $in: openDueIds }, status: { $in: ['admitted', 'discharged'] } },
+        '-admissionDate',
+        500,
+      )
+      : [],
+  ]);
+
+  const admissionsById = new Map();
+  [...admitted, ...recentDischarged, ...dueAdmissions].forEach((adm) => {
+    if (!adm?.patient?._id) return;
+    admissionsById.set(String(adm._id), adm);
+  });
+  const admissions = [...admissionsById.values()];
   const admissionIds = admissions.map((adm) => adm._id);
-  const ipBills = admissionIds.length
-    ? await Bill.find({
-      ipAdmission: { $in: admissionIds },
-      billType: 'ip',
-      ipDailyMedicine: { $ne: true },
-      status: { $nin: ['cancelled', 'refunded'] },
-    }).select('ipAdmission billNumber totalAmount paidAmount advanceAmount dueAmount status createdAt')
-      .sort('createdAt')
-    : [];
+  const patientIds = [...new Set(admissions.map((adm) => adm.patient._id))];
+
+  const [ipBills, refBills] = await Promise.all([
+    admissionIds.length
+      ? Bill.find({
+        ipAdmission: { $in: admissionIds },
+        billType: 'ip',
+        ipDailyMedicine: { $ne: true },
+        status: { $nin: ['cancelled', 'refunded'] },
+      }).select('ipAdmission billNumber totalAmount paidAmount advanceAmount dueAmount status createdAt')
+        .sort('createdAt')
+        .lean()
+      : [],
+    patientIds.length
+      ? Bill.find({
+        patient: { $in: patientIds },
+        status: { $nin: ['cancelled', 'refunded'] },
+        'items.referenceModel': 'IPAdmission',
+      }).select('patient items.referenceModel items.referenceId items.sourceIds').lean()
+      : [],
+  ]);
+
   const billsByAdmission = new Map();
   ipBills.forEach((bill) => {
     const key = String(bill.ipAdmission);
     if (!billsByAdmission.has(key)) billsByAdmission.set(key, []);
     billsByAdmission.get(key).push(bill);
   });
+  const refsByPatient = billedIpRefsByPatient(refBills);
+  const emptyRefs = new Set();
+  const advanceRepairs = [];
 
   const results = [];
   for (const adm of admissions) {
-    // Broken / deleted patient refs must not crash the whole list
-    if (!adm.patient?._id) continue;
-
-    const billedRefs = await getBilledReferenceIds(adm.patient._id);
+    const billedRefs = refsByPatient.get(String(adm.patient._id)) || emptyRefs;
     const admissionAlreadyBilled = isBilled(billedRefs, 'IPAdmission', adm._id);
     const relatedBills = billsByAdmission.get(String(adm._id)) || [];
     const advanceLines = linesFromAdmission(adm);
@@ -509,19 +603,25 @@ exports.getPendingDischargeBilling = async () => {
     const advanceAlreadyOnBill = relatedBills.some((bill) => round2(bill.advanceAmount) > 0);
     let openBill = relatedBills.find((bill) => round2(bill.dueAmount) > 0.009) || null;
 
-    // The first unpaid invoice should carry the admission advance if it was missed.
-    if (openBill && !advanceAlreadyOnBill && advanceTotal > 0) {
-      const fullBill = await Bill.findById(openBill._id);
-      if (fullBill && round2(fullBill.advanceAmount) <= 0) {
-        fullBill.advanceLines = advanceLines;
-        fullBill.advanceAmount = advanceTotal;
-        await fullBill.save();
-        openBill.advanceAmount = fullBill.advanceAmount;
-        openBill.dueAmount = fullBill.dueAmount;
-        openBill.totalAmount = fullBill.totalAmount;
-        openBill.paidAmount = fullBill.paidAmount;
-        openBill.status = fullBill.status;
-      }
+    // Show the admission advance on the first unpaid invoice. Persist it in one
+    // bulk write instead of loading and saving each full bill inside the loop.
+    if (openBill && !advanceAlreadyOnBill && advanceTotal > 0 && round2(openBill.advanceAmount) <= 0) {
+      openBill = withMissingAdvance(openBill, advanceTotal);
+      const openIndex = relatedBills.findIndex((bill) => String(bill._id) === String(openBill._id));
+      if (openIndex >= 0) relatedBills[openIndex] = openBill;
+      advanceRepairs.push({
+        updateOne: {
+          filter: { _id: openBill._id, advanceAmount: { $lte: 0 } },
+          update: {
+            $set: {
+              advanceLines,
+              advanceAmount: advanceTotal,
+              dueAmount: openBill.dueAmount,
+              status: openBill.status,
+            },
+          },
+        },
+      });
     }
     if (openBill && round2(openBill.dueAmount) <= 0.009) openBill = null;
     const advanceSettled = relatedBills.some((bill) => round2(bill.advanceAmount) > 0);
@@ -584,6 +684,15 @@ exports.getPendingDischargeBilling = async () => {
     }
     return new Date(b.admissionDate) - new Date(a.admissionDate);
   });
+
+  if (advanceRepairs.length) {
+    try {
+      await Bill.bulkWrite(advanceRepairs, { ordered: false });
+    } catch (error) {
+      // The list already shows the corrected balance. Payment and print repair the bill again.
+      require('../utils/logger').warn(`Pending discharge advance repair skipped: ${error.message}`);
+    }
+  }
 
   return results;
 };

@@ -189,6 +189,7 @@ const { applyOrganizationScope } = require('../plugins/organizationScope');
   billSchema.index({ status: 1 });
   billSchema.index({ createdAt: -1 });
   billSchema.index({ billType: 1, createdAt: -1 });
+  billSchema.index({ ipAdmission: 1, billType: 1, status: 1 });
   billSchema.index(
     { dailyMedicineKey: 1 },
     {
@@ -199,5 +200,7 @@ const { applyOrganizationScope } = require('../plugins/organizationScope');
   );
 
   applyOrganizationScope(billSchema);
+
+  billSchema.index({ organizationId: 1, billType: 1, dueAmount: 1 });
 
 module.exports = mongoose.model('Bill', billSchema);

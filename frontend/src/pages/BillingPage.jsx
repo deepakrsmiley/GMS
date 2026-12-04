@@ -1184,8 +1184,11 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
             <span className="bl-kpi-ico bl-kpi-ico--purple"><Bed size={18} /></span>
             <span>
               <p className="bl-kpi-label">Pending Discharge</p>
-              <p className="bl-kpi-value">{stats.pendingDischarge || pendingDischarge?.length || 0}</p>
-              <p className="bl-kpi-sub">{fmt(stats.pendingDischargeAmount)}</p>
+              <p className="bl-kpi-value">{pendingDischarge?.length || stats.pendingDischarge || 0}</p>
+              <p className="bl-kpi-sub">{fmt(
+                (pendingDischarge || []).reduce((sum, row) => sum + (Number(row.estimatedTotal) || 0), 0)
+                || stats.pendingDischargeAmount,
+              )}</p>
             </span>
           </button>
         </div>

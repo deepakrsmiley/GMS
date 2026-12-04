@@ -900,6 +900,7 @@ exports.cancelBill = asyncHandler(async (req, res, next) => {
 exports.recordPayment = asyncHandler(async (req, res, next) => {
   const bill = await Bill.findById(req.params.id);
   if (!bill) return next(new ErrorResponse("Bill not found", 404));
+  await repairMissingIpAdvance(bill);
   if (bill.status === "cancelled")
     return next(
       new ErrorResponse("Cannot record payment for a cancelled bill", 400),
@@ -1053,7 +1054,6 @@ exports.getBillingStats = asyncHandler(async (req, res) => {
     pendingAgg,
     overdueAgg,
     todayByStatus,
-    pendingDischarge,
   ] = await Promise.all([
     Bill.aggregate([
       { $match: scoped({ ...todayWindow, status: { $ne: "cancelled" } }) },
@@ -1112,7 +1112,6 @@ exports.getBillingStats = asyncHandler(async (req, res) => {
         },
       },
     ]),
-    getPendingDischargeBilling(),
   ]);
 
   const byStatus = { paid: { count: 0, total: 0 }, pending: { count: 0, total: 0 }, overdue: { count: 0, total: 0 }, cancelled: { count: 0, total: 0 } };
@@ -1124,11 +1123,6 @@ exports.getBillingStats = asyncHandler(async (req, res) => {
   });
   byStatus.overdue.count = overdueAgg[0]?.count || 0;
   byStatus.overdue.total = overdueAgg[0]?.total || 0;
-
-  const pdAmount = (pendingDischarge || []).reduce(
-    (sum, row) => sum + (Number(row.estimatedTotal) || 0),
-    0,
-  );
 
   res.status(200).json({
     success: true,
@@ -1142,8 +1136,6 @@ exports.getBillingStats = asyncHandler(async (req, res) => {
       todayCollection: todayRevenue || 0,
       overdueBills: overdueAgg[0]?.count || 0,
       overdueAmount: overdueAgg[0]?.total || 0,
-      pendingDischarge: (pendingDischarge || []).length,
-      pendingDischargeAmount: pdAmount,
       summary: byStatus,
     },
   });

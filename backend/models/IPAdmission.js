@@ -269,6 +269,8 @@ ipAdmissionSchema.index({ admissionDate: -1 });
 
 applyOrganizationScope(ipAdmissionSchema);
 
+ipAdmissionSchema.index({ organizationId: 1, status: 1, admissionDate: -1 });
+ipAdmissionSchema.index({ organizationId: 1, status: 1, dischargeDate: -1 });
 ipAdmissionSchema.index(
   { organizationId: 1, admissionNumber: 1 },
   { unique: true, name: 'organizationId_1_admissionNumber_1' },
