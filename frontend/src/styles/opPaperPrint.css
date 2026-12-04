@@ -52,6 +52,86 @@
   min-height: 105mm;
 }
 
+/* Mukilan Clinic only: one landscape A5 sheet (210mm × 148mm). */
+.op-paper-root--a5-land {
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  height: 148mm;
+  min-height: 148mm;
+  max-height: 148mm;
+  padding: 5mm 7mm 4mm;
+  overflow: hidden;
+}
+
+.op-paper-root--a5-land .op-logo {
+  height: 44px;
+  max-width: 70px;
+}
+
+.op-paper-root--a5-land .op-logo-fallback {
+  height: 40px;
+  width: 40px;
+  font-size: 14px;
+}
+
+.op-paper-root--a5-land .op-hospital-name {
+  font-size: 22px;
+  line-height: 1.05;
+}
+
+.op-paper-root--a5-land .op-taglines,
+.op-paper-root--a5-land .op-header-contact {
+  font-size: 10px;
+}
+
+.op-paper-root--a5-land .op-header-rule {
+  margin: 3px 0 2px;
+}
+
+.op-paper-root--a5-land .op-rule {
+  margin: 3px 0;
+}
+
+.op-paper-root--a5-land .op-patient-grid {
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: 2px 14px;
+}
+
+.op-paper-root--a5-land .op-patient-left,
+.op-paper-root--a5-land .op-patient-right {
+  gap: 2px;
+}
+
+.op-paper-root--a5-land .op-field {
+  grid-template-columns: 92px 8px 1fr;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.op-paper-root--a5-land .op-barcode-wrap {
+  min-height: 26px;
+  margin-bottom: 0;
+}
+
+.op-paper-root--a5-land .op-barcode-svg {
+  max-width: 132px;
+  height: 26px;
+}
+
+.op-paper-root--a5-land .op-vital {
+  padding: 3px 4px;
+  min-height: 0;
+  font-size: 10px;
+}
+
+.op-paper-root--a5-land .op-clinical,
+.op-paper-root--a5-land .op-clinical-blank {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
 .op-paper-root *,
 .op-paper-root *::before,
 .op-paper-root *::after {

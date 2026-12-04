@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Printer, X } from 'lucide-react';
 import { useBranding } from '../../hooks/useBranding';
-import { isThangamHospital } from '../../utils/hospitalA';
+import { isMukilanClinic, isThangamHospital } from '../../utils/hospitalA';
 
 /* ─── formatters ─────────────────────────────────────── */
 const fmt2 = (n) => Number(n || 0).toFixed(2);
@@ -137,6 +137,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
   const { branding } = useBranding();
   const organization = useSelector((s) => s.auth?.user?.organization);
   const thangam = isThangamHospital(organization, branding);
+  const mukilan = isMukilanClinic(organization, branding);
   const hospitalName = (branding.hospitalName && branding.hospitalName !== 'Your Hospital Name')
     ? branding.hospitalName
     : (organization?.name || branding.hospitalName || 'Hospital');
@@ -158,16 +159,20 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
   const advanceTotal = advanceList.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const collectedNow = Number(bill?.paidAmount) || 0;
   const balanceDue = Math.max((Number(bill?.totalAmount) || data?.grandTotal || 0) - collectedNow - advanceTotal, 0);
-  const [paperSize, setPaperSize] = useState('A4'); // A4 | A5
+  const [paperSize, setPaperSize] = useState('A4'); // A4 | A5 | A5L
+  useEffect(() => {
+    if (mukilan) setPaperSize('A5L');
+  }, [mukilan]);
 
   if (!data) return null;
 
   const primaryColor = branding.primaryColor || '#4338ca';
   const textColor = getContrastColor(primaryColor);
   const lightColor = primaryColor + '15';
-  const isA5 = paperSize === 'A5';
-  const pageWidth = isA5 ? 560 : 794;
-  const baseFont = isA5 ? 12.5 : 13.5;
+  const isA5Land = paperSize === 'A5L';
+  const isA5 = paperSize === 'A5' || isA5Land;
+  const pageWidth = paperSize === 'A5' ? 560 : 794;
+  const baseFont = isA5Land ? 12 : isA5 ? 12.5 : 13.5;
 
   const toolbarBtn = (active) => ({
     display:'flex', alignItems:'center', gap:8,
@@ -189,23 +194,27 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
         boxShadow:'0 2px 8px rgba(0,0,0,0.15)',
       }}>
         <span style={{ color:'#fff', fontSize:12, fontWeight:600, marginRight:'auto' }}>
-          Paper size
+          {isA5Land ? 'Mukilan Clinic · A5 landscape' : 'Paper size'}
         </span>
-        <button type="button" onClick={() => setPaperSize('A4')} style={toolbarBtn(paperSize === 'A4')}>
-          A4
-        </button>
-        <button type="button" onClick={() => setPaperSize('A5')} style={toolbarBtn(paperSize === 'A5')}>
-          A5
-        </button>
+        {!mukilan && (
+          <>
+            <button type="button" onClick={() => setPaperSize('A4')} style={toolbarBtn(paperSize === 'A4')}>
+              A4
+            </button>
+            <button type="button" onClick={() => setPaperSize('A5')} style={toolbarBtn(paperSize === 'A5')}>
+              A5
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => window.print()} style={{
           display:'flex', alignItems:'center', gap:8,
           padding:'8px 20px', background:'#fff', color:primaryColor,
           border:'none', borderRadius:6, fontWeight:600, fontSize:'13px', cursor:'pointer',
           fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif", boxShadow:'0 1px 3px rgba(0,0,0,0.1)',
         }}>
-          <Printer size={16}/> Print {paperSize}
+          <Printer size={16}/> {isA5Land ? 'Print A5 Landscape' : `Print ${paperSize}`}
         </button>
-        {onDownloadPdf && (
+        {onDownloadPdf && !mukilan && (
           <button type="button" onClick={() => onDownloadPdf(bill._id)} style={{
             display:'flex', alignItems:'center', gap:8,
             padding:'8px 16px', background:lightColor, color:primaryColor,
@@ -222,7 +231,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
             border:`1px solid ${primaryColor}`, borderRadius:6, fontWeight:600, fontSize:'12px', cursor:'pointer',
             fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
           }}>
-            PDF A5
+            {mukilan ? 'PDF A5 Landscape' : 'PDF A5'}
           </button>
         )}
         {onDownloadThermal && (
@@ -264,16 +273,16 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
           {/* ══ HEADER ══ */}
           <div style={{
             display:'flex', justifyContent:'space-between', alignItems:'center',
-            padding:'16px 20px 12px', borderBottom:`2px solid ${primaryColor}`,
+            padding: isA5Land ? '8px 12px 6px' : '16px 20px 12px', borderBottom:`2px solid ${primaryColor}`,
             background:'#fafbfc',
           }}>
             {/* Left */}
-            <div style={{ display:'flex', gap:16, alignItems:'center', flex:1 }}>
+            <div style={{ display:'flex', gap: isA5Land ? 10 : 16, alignItems:'center', flex:1 }}>
               {branding.logo
-                ? <img src={branding.logo} alt="" style={{ width:88, height:88, objectFit:'contain' }}/>
+                ? <img src={branding.logo} alt="" style={{ width: isA5Land ? 48 : 88, height: isA5Land ? 48 : 88, objectFit:'contain' }}/>
                 : (
                   <div style={{
-                    width:88, height:88, background:lightColor,
+                    width: isA5Land ? 48 : 88, height: isA5Land ? 48 : 88, background:lightColor,
                     border:`2px solid ${primaryColor}`, borderRadius:8,
                     display:'flex', alignItems:'center', justifyContent:'center',
                     fontWeight:400, fontSize:11, color:primaryColor, textAlign:'center',
@@ -284,7 +293,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
                 )
               }
               <div style={{ flex:1 }}>
-                <div style={{ fontSize:28, fontWeight:600, color:primaryColor, lineHeight:1.1, letterSpacing:'-0.5px' }}>
+                <div style={{ fontSize: isA5Land ? 20 : 28, fontWeight:600, color:primaryColor, lineHeight:1.1, letterSpacing:'-0.5px' }}>
                   {hospitalName}
                 </div>
                 <div style={{ fontSize:12, color:'#374151', marginTop:4, fontWeight:400 }}>
@@ -301,7 +310,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
             {/* Right — Status badge */}
             <div style={{
               border:`2px solid ${primaryColor}`, borderRadius:8,
-              padding:'12px 20px', textAlign:'center', minWidth:120,
+              padding: isA5Land ? '6px 12px' : '12px 20px', textAlign:'center', minWidth: isA5Land ? 88 : 120,
               background:lightColor, marginLeft:20,
             }}>
               <div style={{ fontSize:13, fontWeight:400, color:primaryColor, whiteSpace:'nowrap', letterSpacing:'1px', textTransform:'uppercase' }}>
@@ -540,7 +549,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
               padding:'14px 16px',
               display:'flex', flexDirection:'column',
               alignItems:'center', justifyContent:'space-between',
-              textAlign:'center', minHeight:120,
+              textAlign:'center', minHeight: isA5Land ? 72 : 120,
             }}>
               <div style={{ fontSize:'12px', color:'#374151', lineHeight:1.7, fontWeight:400 }}>
                 Certified that the particulars given above are<br/>true and correct.
@@ -550,7 +559,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
                   For {hospitalName}
                 </div>
                 <div style={{
-                  fontSize:'12px', color:'#374151', marginTop:38,
+                  fontSize:'12px', color:'#374151', marginTop: isA5Land ? 16 : 38,
                   borderTop:`1px solid #d1d5db`, paddingTop:6, fontWeight:400,
                 }}>
                   Authorised Signatory
@@ -562,7 +571,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
             <div style={{
               display:'flex', flexDirection:'column',
               justifyContent:'flex-end', alignItems:'center', padding:'12px 16px',
-              minHeight:120,
+              minHeight: isA5Land ? 72 : 120,
             }}>
               <div style={{
                 fontSize:'12px', color:'#374151',
@@ -587,10 +596,16 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
       </div>{/* end backdrop */}
 
       <style>{`
+        #invoice-print-root[data-paper="A5L"] th,
+        #invoice-print-root[data-paper="A5L"] td {
+          padding: 4px 5px !important;
+          font-size: 11px !important;
+          line-height: 1.3 !important;
+        }
         @media print {
           @page {
-            size: ${paperSize} portrait;
-            margin: ${isA5 ? '8mm' : '10mm'};
+            size: ${isA5Land ? 'A5 landscape' : `${paperSize} portrait`};
+            margin: ${isA5Land ? '5mm' : isA5 ? '8mm' : '10mm'};
           }
 
           html, body {
@@ -628,12 +643,12 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
             position: absolute !important;
             left: 0 !important; top: 0 !important;
             width: 100% !important;
-            max-width: ${isA5 ? '148mm' : '210mm'} !important;
+            max-width: ${paperSize === 'A5' ? '148mm' : '210mm'} !important;
             height: auto !important;
             overflow: visible !important;
             box-shadow: none !important;
             border-radius: 0 !important;
-            font-size: ${isA5 ? '10.5pt' : '11pt'} !important;
+            font-size: ${isA5Land ? '9.5pt' : isA5 ? '10.5pt' : '11pt'} !important;
             line-height: 1.35 !important;
           }
           #invoice-print-root, #invoice-print-root * {
@@ -648,6 +663,12 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
              We only want the TOTAL row once, on the last page, so force
              it to behave like a normal row-group instead. */
           #invoice-print-root tfoot { display: table-row-group !important; }
+          #invoice-print-root[data-paper="A5L"] th,
+          #invoice-print-root[data-paper="A5L"] td {
+            padding: 3px 4px !important;
+            font-size: 9.5pt !important;
+            line-height: 1.25 !important;
+          }
           #invoice-print-root tbody tr {
             page-break-inside: avoid !important;
             break-inside: avoid !important;

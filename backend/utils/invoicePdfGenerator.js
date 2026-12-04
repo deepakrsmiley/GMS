@@ -59,17 +59,45 @@ const LAYOUTS = {
     summaryW: 175,
     labelW: 78,
   },
+  /** Landscape A5: same width as A4, short page. Mukilan Clinic bills only. */
+  A5L: {
+    size: 'A5',
+    layout: 'landscape',
+    width: 595.28,
+    height: 419.53,
+    margin: 18,
+    logo: 40,
+    fonts: {
+      hospital: 16,
+      tagline: 9,
+      contact: 8.5,
+      title: 12,
+      section: 10,
+      boxTitle: 9,
+      body: 9,
+      table: 9,
+      small: 8,
+      total: 11,
+      watermark: 36,
+    },
+    rowH: 14,
+    thH: 16,
+    summaryW: 200,
+    labelW: 72,
+  },
 };
 
 const isThangamName = (name) => /thangam/i.test(String(name || ''));
 
 const resolveLayout = (size) => {
-  const key = String(size || 'A4').toUpperCase() === 'A5' ? 'A5' : 'A4';
+  const raw = String(size || 'A4').toUpperCase().replace(/[\s_-]/g, '');
+  const key = raw === 'A5L' || raw === 'A5LANDSCAPE' ? 'A5L' : raw === 'A5' ? 'A5' : 'A4';
   const L = LAYOUTS[key];
   return {
     ...L,
+    layout: L.layout || 'portrait',
     contentWidth: L.width - L.margin * 2,
-    bottomLimit: L.height - (key === 'A5' ? 44 : 56),
+    bottomLimit: L.height - (key === 'A5L' ? 28 : key === 'A5' ? 44 : 56),
   };
 };
 
@@ -138,7 +166,7 @@ const renderWatermark = (doc, L, text, rgb) => {
 
 const ensureSpace = (doc, L, needed, onNewPage) => {
   if (doc.y + needed > L.bottomLimit) {
-    doc.addPage({ size: L.size, margin: L.margin });
+    doc.addPage({ size: L.size, layout: L.layout || 'portrait', margin: L.margin });
     doc.y = L.margin;
     if (onNewPage) onNewPage();
     return true;
@@ -404,17 +432,23 @@ const buildInvoiceContext = (bill) => {
  * @param {object} bill
  * @param {object} res
  * @param {object} [branding]
- * @param {{ size?: 'A4'|'A5' }} [options]
+ * @param {{ size?: 'A4'|'A5'|'A5L' }} [options]
  */
 const generatePremiumInvoicePDF = async (bill, res, branding, options = {}) => {
   const L = resolveLayout(options.size || branding?.pageSize || 'A4');
   const b = branding || await brandingService.getBranding();
   const rgb = hexToRgb(b.primaryColor || BLUE);
   const { watermark, opIp, subtotal, totalGST } = buildInvoiceContext(bill);
+  const paperLabel = L.layout === 'landscape' ? 'A5 landscape' : L.size;
 
-  const doc = new PDFDocument({ margin: L.margin, size: L.size, bufferPages: true });
+  const doc = new PDFDocument({
+    margin: L.margin,
+    size: L.size,
+    layout: L.layout,
+    bufferPages: true,
+  });
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename=invoice-${bill.billNumber}-${L.size}.pdf`);
+  res.setHeader('Content-Disposition', `attachment; filename=invoice-${bill.billNumber}-${paperLabel.replace(/\s+/g, '-')}.pdf`);
   doc.pipe(res);
 
   renderWatermark(doc, L, watermark, rgb);
@@ -482,10 +516,10 @@ const generatePremiumInvoicePDF = async (bill, res, branding, options = {}) => {
   for (let i = 0; i < range.count; i++) {
     doc.switchToPage(i);
     doc.fontSize(L.fonts.small).font('Times-Roman').fillColor(TEXT_MUTED)
-      .text(`Page ${i + 1} of ${range.count}`, L.margin, L.height - 26);
-    doc.text(`${b.hospitalName} · ${L.size}`, 0, L.height - 26, { align: 'center', width: L.width });
+      .text(`Page ${i + 1} of ${range.count}`, L.margin, L.height - 22, { lineBreak: false });
+    doc.text(`${b.hospitalName} · ${paperLabel}`, 0, L.height - 22, { align: 'center', width: L.width, lineBreak: false });
     if (range.count > 1 && i < range.count - 1) {
-      doc.text('Continued on next page →', L.width - L.margin - 140, L.height - 26, {
+      doc.text('Continued on next page →', L.width - L.margin - 140, L.height - 22, {
         width: 140,
         align: 'right',
       });

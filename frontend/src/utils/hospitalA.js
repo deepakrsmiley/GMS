@@ -27,6 +27,7 @@ export const usesStructuredDob = (org, branding) => isThangamHospital(org, brand
 
 const THANGAM_NAME_RX = /thangam/i;
 const METTALA_NAME_RX = /mettala/i;
+const MUKILAN_NAME_RX = /mukilan/i;
 
 /** Purchase invoice photo import is only for Mettala Medical Center. */
 export const isMettalaHospital = (org, branding) => {
@@ -35,6 +36,15 @@ export const isMettalaHospital = (org, branding) => {
     if (METTALA_NAME_RX.test(String(org.code || ''))) return true;
   }
   return METTALA_NAME_RX.test(String(branding?.hospitalName || ''));
+};
+
+/** Mukilan Clinic prints the OP pad on landscape A5. */
+export const isMukilanClinic = (org, branding) => {
+  if (org && !isPlatformOrg(org)) {
+    if (MUKILAN_NAME_RX.test(String(org.name || ''))) return true;
+    if (MUKILAN_NAME_RX.test(String(org.code || ''))) return true;
+  }
+  return MUKILAN_NAME_RX.test(String(branding?.hospitalName || ''));
 };
 
 /** Thangam prints OP pads onto pre-printed letterhead paper. */

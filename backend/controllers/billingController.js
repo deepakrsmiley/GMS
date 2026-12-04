@@ -11,6 +11,7 @@ const {
   generateInvoicePDF,
   generateThermalPrint,
 } = require("../utils/pdfGenerator");
+const brandingService = require("../services/brandingService");
 const {
   getMedicineItems,
   stockableMedicineItems,
@@ -1008,8 +1009,12 @@ exports.printInvoice = asyncHandler(async (req, res, next) => {
     format: "invoice",
   });
   await bill.save();
-  const pageSize = String(req.query.size || 'A4').toUpperCase() === 'A5' ? 'A5' : 'A4';
-  await generateInvoicePDF(bill, res, undefined, { size: pageSize });
+  const branding = await brandingService.getBranding(req);
+  const org = req.organization;
+  const mukilan = /mukilan/i.test(`${org?.name || ''} ${org?.code || ''} ${branding?.hospitalName || ''}`);
+  const requested = String(req.query.size || 'A4').toUpperCase();
+  const pageSize = mukilan ? 'A5L' : (requested === 'A5' ? 'A5' : 'A4');
+  await generateInvoicePDF(bill, res, branding, { size: pageSize });
 });
 
 exports.printThermal = asyncHandler(async (req, res, next) => {

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { generateBarcodeSVG } from '../../utils/barcodeGenerator';
-import { isThangamHospital } from '../../utils/hospitalA';
+import { isMukilanClinic, isThangamHospital } from '../../utils/hospitalA';
 import '../../styles/opPaperPrint.css';
 
 /**
@@ -9,6 +9,7 @@ import '../../styles/opPaperPrint.css';
  * Header + patient + vitals only. The lower area stays blank for handwritten notes.
  * Consultation fees print on the reception receipt, not on this pad.
  * Thangam uses pre-printed letterhead: HMS header is omitted and that space is left blank.
+ * Mukilan Clinic prints the same pad on landscape A5.
  */
 
 function fmtDateTime(value) {
@@ -63,6 +64,7 @@ function Vital({ label, value, unit }) {
 export default function OPPaperTemplate({ branding, op }) {
   const organization = useSelector((s) => s.auth?.user?.organization);
   const letterhead = isThangamHospital(organization, branding);
+  const a5Landscape = isMukilanClinic(organization, branding);
   const patient = op?.patient || {};
   const doctor = op?.doctor || {};
   const vitals = op?.vitals || {};
@@ -120,10 +122,10 @@ export default function OPPaperTemplate({ branding, op }) {
   return (
     <div
       id="op-paper-print-root"
-      className={`op-paper-root${letterhead ? ' op-paper-root--letterhead' : ''}`}
+      className={`op-paper-root${letterhead ? ' op-paper-root--letterhead' : ''}${a5Landscape ? ' op-paper-root--a5-land' : ''}`}
     >
       <style>{`
-        @page { size: A4 portrait; margin: ${letterhead ? '5mm 10mm 18mm 10mm' : '8mm 10mm'}; }
+        @page { size: ${a5Landscape ? 'A5 landscape' : 'A4 portrait'}; margin: ${a5Landscape ? '0' : letterhead ? '5mm 10mm 18mm 10mm' : '8mm 10mm'}; }
         @media print {
           html, body {
             margin: 0 !important;
@@ -144,14 +146,18 @@ export default function OPPaperTemplate({ branding, op }) {
             left: 0 !important;
             top: 0 !important;
             right: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
+            width: ${a5Landscape ? '210mm' : '100%'} !important;
+            height: ${a5Landscape ? '148mm' : 'auto'} !important;
+            max-width: ${a5Landscape ? '210mm' : '100%'} !important;
+            max-height: ${a5Landscape ? '148mm' : 'none'} !important;
             margin: 0 !important;
-            padding: ${letterhead ? '0 8mm 4mm' : '6mm 8mm'} !important;
+            padding: ${a5Landscape ? '5mm 7mm 4mm' : letterhead ? '0 8mm 4mm' : '6mm 8mm'} !important;
             background: #fff !important;
             box-shadow: none !important;
-            display: block !important;
+            display: ${a5Landscape ? 'flex' : 'block'} !important;
+            flex-direction: column !important;
             z-index: 99999 !important;
+            overflow: ${a5Landscape ? 'hidden' : 'visible'} !important;
           }
         }
       `}</style>
