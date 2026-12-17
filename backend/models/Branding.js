@@ -10,6 +10,7 @@ const brandingSchema = new mongoose.Schema({
   email: { type: String, trim: true },
   website: { type: String, trim: true },
   gstNumber: { type: String, trim: true },
+  drugLicenseNumber: { type: String, trim: true },
   nabhAccreditation: { type: String, trim: true },
   nablAccreditation: { type: String, trim: true },
   primaryColor: { type: String, trim: true, default: '#4338ca' },

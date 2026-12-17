@@ -22,6 +22,7 @@ export default function HospitalBrandingPage() {
         email: branding.email,
         website: branding.website,
         gstNumber: branding.gstNumber,
+        drugLicenseNumber: branding.drugLicenseNumber,
         nabhAccreditation: branding.nabhAccreditation,
         nablAccreditation: branding.nablAccreditation,
         primaryColor: branding.primaryColor || '#4338ca',
@@ -68,6 +69,7 @@ export default function HospitalBrandingPage() {
   const address = watch('address');
   const phone = watch('phone');
   const gstNumber = watch('gstNumber');
+  const drugLicenseNumber = watch('drugLicenseNumber');
   const nabh = watch('nabhAccreditation');
   const primaryColor = watch('primaryColor') || '#4338ca';
   const footerNote = watch('footerNote');
@@ -169,6 +171,11 @@ export default function HospitalBrandingPage() {
                 <label className="hb-label">GST number</label>
                 <input {...register('gstNumber')} className="hb-field" placeholder="22AAAAA0000A1Z5" />
               </div>
+              <div className="hb-span-2">
+                <label className="hb-label">Drug licence number</label>
+                <input {...register('drugLicenseNumber')} className="hb-field" placeholder="e.g. TN/MDS/20B/12345, TN/MDS/21B/67890" />
+                <p className="hb-hint">Printed on billing invoices, pharmacy bills, receipts, and other hospital documents.</p>
+              </div>
               <div>
                 <label className="hb-label">NABH accreditation</label>
                 <input {...register('nabhAccreditation')} className="hb-field" placeholder="Certificate no." />
@@ -262,6 +269,7 @@ export default function HospitalBrandingPage() {
                 {[
                   phone && `Ph: ${phone}`,
                   gstNumber && `GST: ${gstNumber}`,
+                  drugLicenseNumber && `DL No: ${drugLicenseNumber}`,
                   nabh && `NABH: ${nabh}`,
                 ].filter(Boolean).join(' · ') || 'Contact details appear here'}
               </p>

@@ -262,6 +262,7 @@ const renderCorporateHeader = async (doc, L, branding, rgb) => {
 
   const regParts = [];
   if (branding.gstNumber) regParts.push(`GST: ${branding.gstNumber}`);
+  if (branding.drugLicenseNumber) regParts.push(`DL No: ${branding.drugLicenseNumber}`);
   if (branding.nabhAccreditation) regParts.push(`NABH: ${branding.nabhAccreditation}`);
   if (branding.nablAccreditation) regParts.push(`NABL: ${branding.nablAccreditation}`);
   if (regParts.length) {
@@ -542,6 +543,7 @@ const generatePremiumThermalPrint = async (bill, res, branding) => {
   doc.fontSize(12).font('Times-Bold').fillColor(rgb)
     .text(b.hospitalName, { align: 'center', width: 206 });
   if (b.phone) doc.fontSize(9).font('Times-Roman').fillColor(TEXT_MUTED).text(`Ph: ${b.phone}`, { align: 'center' });
+  if (b.drugLicenseNumber) doc.fontSize(8).font('Times-Roman').fillColor(TEXT_MUTED).text(`DL No: ${b.drugLicenseNumber}`, { align: 'center' });
   doc.moveDown(0.2);
   doc.moveTo(10, doc.y).lineTo(216, doc.y).strokeColor(rgb).stroke();
   doc.moveDown(0.3);

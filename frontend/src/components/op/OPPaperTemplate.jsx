@@ -188,6 +188,7 @@ export default function OPPaperTemplate({ branding, op }) {
             <div className="op-header-contact">
               <span className="op-header-address">{hospitalAddress}</span>
               {hospitalPhone && <span className="op-header-phone">Ph : {hospitalPhone}</span>}
+              {branding?.drugLicenseNumber && <span className="op-header-phone">DL No : {branding.drugLicenseNumber}</span>}
             </div>
           </header>
           <div className="op-rule" />

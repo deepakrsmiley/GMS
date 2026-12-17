@@ -21,9 +21,13 @@ export default function HospitalBrandingDisplay({
       {branding.tagline && (
         <p className="text-xs text-gray-400 truncate">{branding.tagline}</p>
       )}
-      {showContact && (branding.phone || branding.gstNumber) && (
+      {showContact && (branding.phone || branding.gstNumber || branding.drugLicenseNumber) && (
         <p className="text-[10px] text-gray-500 mt-1 truncate">
-          {[branding.phone && `Ph: ${branding.phone}`, branding.gstNumber && `GST: ${branding.gstNumber}`]
+          {[
+            branding.phone && `Ph: ${branding.phone}`,
+            branding.gstNumber && `GST: ${branding.gstNumber}`,
+            branding.drugLicenseNumber && `DL No: ${branding.drugLicenseNumber}`,
+          ]
             .filter(Boolean)
             .join(' | ')}
         </p>

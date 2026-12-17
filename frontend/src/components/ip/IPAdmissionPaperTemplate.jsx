@@ -172,6 +172,7 @@ export default function IPAdmissionPaperTemplate({ branding, admission }) {
         <div className="ip-header-contact">
           <span>{hospitalAddress}</span>
           {hospitalPhone && <span className="ip-header-phone">Ph : {hospitalPhone}</span>}
+          {branding?.drugLicenseNumber && <span className="ip-header-phone">DL No : {branding.drugLicenseNumber}</span>}
         </div>
       </header>
 

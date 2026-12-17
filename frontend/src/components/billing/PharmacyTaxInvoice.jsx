@@ -146,6 +146,11 @@ export default function PharmacyTaxInvoice({ sale, bill, onClose }) {
                     <span>📞</span><span>{branding.phone}</span>
                   </div>
                 )}
+                {branding.drugLicenseNumber && (
+                  <div style={{fontSize:10.5,color:'#111',fontWeight:700,marginTop:2}}>
+                    DL No: {branding.drugLicenseNumber}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -177,9 +182,12 @@ export default function PharmacyTaxInvoice({ sale, bill, onClose }) {
           }}>
             <div style={{fontSize:12,fontWeight:700}}>
               {branding.gstNumber ? (
-                <><span style={{fontWeight:800}}>GSTIN : </span>{branding.gstNumber}</>
+                <div><span style={{fontWeight:800}}>GSTIN : </span>{branding.gstNumber}</div>
               ) : (
-                <span style={{fontWeight:800}}>GSTIN : N/A</span>
+                <div><span style={{fontWeight:800}}>GSTIN : N/A</span></div>
+              )}
+              {branding.drugLicenseNumber && (
+                <div style={{marginTop:2}}><span style={{fontWeight:800}}>DL No : </span>{branding.drugLicenseNumber}</div>
               )}
             </div>
             <div style={{fontSize:17,fontWeight:900,color:brandColor,letterSpacing:'0.06em',textAlign:'center',padding:'0 24px'}}>

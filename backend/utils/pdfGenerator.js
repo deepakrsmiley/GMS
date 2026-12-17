@@ -48,6 +48,7 @@ const accreditationParts = (branding) => [
   branding?.nabhAccreditation && `NABH: ${branding.nabhAccreditation}`,
   branding?.nablAccreditation && `NABL: ${branding.nablAccreditation}`,
   branding?.gstNumber && `GST: ${branding.gstNumber}`,
+  branding?.drugLicenseNumber && `DL No: ${branding.drugLicenseNumber}`,
 ].filter(Boolean);
 
 const escapeReportText = (value, fallback = '') => String(value ?? fallback);

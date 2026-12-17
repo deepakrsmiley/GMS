@@ -69,6 +69,9 @@ export default function PaymentReceipt({ receipt, onClose }) {
           {branding.phone && (
             <p style={{ textAlign: 'center', fontSize: 12, color: '#4b5563', margin: '2px 0 0' }}>Ph: {branding.phone}</p>
           )}
+          {branding.drugLicenseNumber && (
+            <p style={{ textAlign: 'center', fontSize: 12, color: '#4b5563', margin: '2px 0 0' }}>DL No: {branding.drugLicenseNumber}</p>
+          )}
           <p style={{ textAlign: 'center', fontSize: 12, color: '#6b7280', marginTop: 10 }}>
             {when.toLocaleDateString('en-IN')} · {when.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}
           </p>

@@ -21,6 +21,7 @@ export const DEFAULT_BRANDING = {
   email: '',
   website: '',
   gstNumber: '',
+  drugLicenseNumber: '',
   nabhAccreditation: '',
   nablAccreditation: '',
   primaryColor: '#4338ca',

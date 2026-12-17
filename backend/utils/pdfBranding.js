@@ -29,6 +29,7 @@ const buildContactLine = (branding) => {
   if (branding.address) parts.push(branding.address);
   if (branding.phone) parts.push(`Ph: ${branding.phone}`);
   if (branding.gstNumber) parts.push(`GST: ${branding.gstNumber}`);
+  if (branding.drugLicenseNumber) parts.push(`DL No: ${branding.drugLicenseNumber}`);
   return parts.join(' | ');
 };
 

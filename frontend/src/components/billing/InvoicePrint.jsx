@@ -304,6 +304,11 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
                     📞 {branding.phone}
                   </div>
                 )}
+                {branding.drugLicenseNumber && (
+                  <div style={{ fontSize:12, color:'#374151', fontWeight:500 }}>
+                    DL No: {branding.drugLicenseNumber}
+                  </div>
+                )}
               </div>
             </div>
 

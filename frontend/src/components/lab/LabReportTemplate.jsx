@@ -179,6 +179,7 @@ export default function LabReportTemplate({ branding, labTest, verificationBaseU
   const accreditationLine = [
     cfg.registrationNumber && `Reg. No: ${cfg.registrationNumber}`,
     branding?.gstNumber && `GST: ${branding.gstNumber}`,
+    branding?.drugLicenseNumber && `DL No: ${branding.drugLicenseNumber}`,
   ]
     .filter(Boolean)
     .join('  |  ');

@@ -303,6 +303,13 @@ export default function OPConsultationReceipt({ bill, op, onClose }) {
                   {branding.phone}
                 </div>
               )}
+              {branding.drugLicenseNumber && (
+                <div style={{ fontSize: 11, color: '#334155', marginTop: 2 }}>
+                  DL No:
+                  {' '}
+                  {branding.drugLicenseNumber}
+                </div>
+              )}
             </div>
           </div>
 
