@@ -5,7 +5,7 @@ import { useBranding } from '../../hooks/useBranding';
 
 /* Sri Sanjeevi outpatient bill — A5 landscape, matching the hospital bill sheet. */
 
-const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Disc %', 'Amount'];
+const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'Rate', 'Disc %', 'Amount'];
 const COL_WIDTHS = ['5%', '30%', '15%', '9%', '7%', '11%', '9%', '14%'];
 const FULL_CAP = 12;
 const DISCLAIMER = 'PAYMENT IS DUE UPON RECEIPT. ALL DISPUTES ARE SUBJECT TO LOCAL JURISDICTION. MEDICINES ONCE SOLD WILL NOT BE TAKEN BACK.';
@@ -218,7 +218,7 @@ function BillPage({
               item.batch,
               item.expiry,
               item.qty,
-              item.mrp,
+              item.rate,
               item.disc,
               item.amount,
             ];
