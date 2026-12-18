@@ -77,6 +77,7 @@ const { applyOrganizationScope } = require('../plugins/organizationScope');
     totalGST: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     discountAmount: { type: Number, default: 0 },
+    roundOff: { type: Number, default: 0 },
     totalAmount: { type: Number, default: 0 },
     paidAmount: { type: Number, default: 0, min: [0, 'Paid amount cannot be negative'] },
     dueAmount: { type: Number, default: 0 },
@@ -144,9 +145,10 @@ const { applyOrganizationScope } = require('../plugins/organizationScope');
   this.advanceAmount = finite(this.advanceAmount);
   this.discountAmount =
     (this.subtotal + this.totalGST) * (this.discount / 100);
+  this.roundOff = Number(finite(this.roundOff).toFixed(2));
 
   this.totalAmount = Number(
-    (this.subtotal + this.totalGST - this.discountAmount).toFixed(2)
+    Math.max(0, this.subtotal + this.totalGST - this.discountAmount + this.roundOff).toFixed(2)
   );
 
   const totalAmountRounded = Number(

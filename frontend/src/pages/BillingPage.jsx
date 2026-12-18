@@ -555,7 +555,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
     });
 
     const paymentMut = useMutation({
-      mutationFn: ({ id, amount, mode, payments }) => api.post(`/billing/${id}/payment`, { amount, mode, payments }),
+      mutationFn: ({ id, amount, mode, payments, reference, remarks, discountAmount, roundOff }) =>
+        api.post(`/billing/${id}/payment`, { amount, mode, payments, reference, remarks, discountAmount, roundOff }),
       onSuccess: (res, variables) => {
         toast.success('Payment recorded');
         qc.invalidateQueries({ queryKey: ['bills'] });
@@ -566,6 +567,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
         setPaymentReceipt({
           bill: res.data?.data,
           paidNow: variables.amount,
+          tendered: variables.tendered,
+          change: variables.change,
           mode: variables.mode,
           payments: variables.payments,
           openingAmount: variables.openingAmount,
@@ -2580,8 +2583,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
           />
         )}
         {showPrintPreview && previewLoading && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div className="bg-white dark:bg-gray-800 rounded-xl px-8 py-6 text-gray-500">Loading invoice preview...</div>
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/30">
+            <div className="bg-white rounded-2xl px-8 py-6 text-slate-500 shadow-xl">Opening bill preview...</div>
           </div>
         )}
 
@@ -2590,25 +2593,33 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
         )}
 
         {/* PAYMENT MODAL */}
-        <Modal isOpen={!!showPayment} onClose={() => setShowPayment(null)} title="Record Payment" size="sm">
+        <Modal
+          isOpen={!!showPayment}
+          onClose={() => setShowPayment(null)}
+          title="Payment"
+          subtitle={showPayment ? `${showPayment.billNumber || 'Bill'} · ${showPayment.patient?.name || 'Patient'}` : ''}
+          size="sm"
+          variant="apple"
+        >
           {showPayment && (
             <RecordPaymentForm
               key={showPayment._id}
+              bill={showPayment}
               dueAmount={showPayment.dueAmount}
               pending={paymentMut.isPending}
               onSubmit={(body) => {
-                if (!body.amount) {
-                  toast.error('Enter the amount received');
+                if (!body.amount && !body.adjusted && !body.remarks) {
+                  toast.error('Enter the amount received, or apply a discount or round off');
                   return;
                 }
-                if (body.amount - Number(showPayment.dueAmount) > 0.05) {
+                if (body.amount - Number(body.due) > 0.05) {
                   toast.error('Payment cannot be more than the amount due');
                   return;
                 }
                 paymentMut.mutate({
                   id: showPayment._id,
                   ...body,
-                  openingAmount: showPayment.dueAmount,
+                  openingAmount: body.due,
                   admissionNumber: showPayment.admissionNumber || showPayment.ipAdmission?.admissionNumber,
                   patientName: showPayment.patient?.name,
                   uhid: showPayment.patient?.patientId,

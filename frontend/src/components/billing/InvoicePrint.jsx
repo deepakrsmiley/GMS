@@ -1,688 +1,713 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useSelector } from 'react-redux';
-import { Printer, X } from 'lucide-react';
+import { Printer, X, Download } from 'lucide-react';
 import { useBranding } from '../../hooks/useBranding';
-import { isMukilanClinic, isThangamHospital } from '../../utils/hospitalA';
 
-/* ─── formatters ─────────────────────────────────────── */
-const fmt2 = (n) => Number(n || 0).toFixed(2);
-const fmtINR = (n) =>
-  `₹ ${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtDate = (d) => {
-  if (!d) return 'N/A';
-  const dt = new Date(d);
-  const day = String(dt.getDate()).padStart(2, '0');
-  const mon = dt.toLocaleString('en-IN', { month: 'short' });
-  return `${day}-${mon}-${dt.getFullYear()}`;
-};
-const fmtTime = (d) => {
-  if (!d) return 'N/A';
-  return new Date(d).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  });
-};
-const fmtMonthYear = (d) => {
-  if (!d) return '-';
-  const dt = new Date(d);
-  return dt.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-};
+/* Sri Sanjeevi outpatient bill — A5 landscape, matching the hospital bill sheet. */
 
-/* ─── number to words ────────────────────────────────── */
-const ones = ['','ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE',
-  'TEN','ELEVEN','TWELVE','THIRTEEN','FOURTEEN','FIFTEEN','SIXTEEN','SEVENTEEN','EIGHTEEN','NINETEEN'];
-const tens_ = ['','','TWENTY','THIRTY','FORTY','FIFTY','SIXTY','SEVENTY','EIGHTY','NINETY'];
+const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Rate', 'Disc %', 'Amount'];
+const COL_WIDTHS = ['5%', '26%', '15%', '9%', '6%', '10%', '10%', '8%', '11%'];
+const FULL_CAP = 12;
+const DISCLAIMER = 'PAYMENT IS DUE UPON RECEIPT. ALL DISPUTES ARE SUBJECT TO LOCAL JURISDICTION. MEDICINES ONCE SOLD WILL NOT BE TAKEN BACK.';
+
+const money = (n) => Number(n || 0).toFixed(2);
+const ones = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE',
+  'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
+const tens_ = ['', '', 'TWENTY', 'THIRTY', 'FORTY', 'FIFTY', 'SIXTY', 'SEVENTY', 'EIGHTY', 'NINETY'];
+
 function conv(n) {
   if (n < 20) return ones[n];
-  if (n < 100) return tens_[Math.floor(n/10)] + (n%10 ? ' '+ones[n%10] : '');
-  if (n < 1000) return ones[Math.floor(n/100)]+' HUNDRED'+(n%100?' '+conv(n%100):'');
-  if (n < 100000) return conv(Math.floor(n/1000))+' THOUSAND'+(n%1000?' '+conv(n%1000):'');
-  if (n < 10000000) return conv(Math.floor(n/100000))+' LAKH'+(n%100000?' '+conv(n%100000):'');
-  return conv(Math.floor(n/10000000))+' CRORE'+(n%10000000?' '+conv(n%10000000):'');
-}
-function numberToWords(num) {
-  if (!num || isNaN(num)) return 'ZERO RUPEES ONLY';
-  const r = Math.floor(num);
-  const p = Math.round((num - r) * 100);
-  return conv(r)+' RUPEES'+(p>0?' AND '+conv(p)+' PAISA':'')+' ONLY';
+  if (n < 100) return tens_[Math.floor(n / 10)] + (n % 10 ? ` ${ones[n % 10]}` : '');
+  if (n < 1000) return `${ones[Math.floor(n / 100)]} HUNDRED${n % 100 ? ` ${conv(n % 100)}` : ''}`;
+  if (n < 100000) return `${conv(Math.floor(n / 1000))} THOUSAND${n % 1000 ? ` ${conv(n % 1000)}` : ''}`;
+  if (n < 10000000) return `${conv(Math.floor(n / 100000))} LAKH${n % 100000 ? ` ${conv(n % 100000)}` : ''}`;
+  return `${conv(Math.floor(n / 10000000))} CRORE${n % 10000000 ? ` ${conv(n % 10000000)}` : ''}`;
 }
 
-const LETTER_FONT = "'Source Serif 4', 'Times New Roman', Times, Georgia, serif";
-const UI_FONT = "'IBM Plex Sans', 'Segoe UI', sans-serif";
-
-/* ─── shared cell styles (regular weight, high contrast) ─ */
-const TH = {
-  padding:'9px 5px', textAlign:'center', fontSize:13.5,
-  border:'1px solid rgba(255,255,255,0.35)', fontWeight:600, lineHeight:1.4,
-  whiteSpace:'nowrap', letterSpacing:'0.2px',
-};
-const TD  = { padding:'9px 6px', border:'1px solid #d1d5db', verticalAlign:'middle', lineHeight:1.45, fontSize:'14.5px', fontWeight:400, color:'#111827' };
-const TDc = { ...TD, textAlign:'center' };
-const TDr = { ...TD, textAlign:'right', fontVariantNumeric:'tabular-nums' };
-const TH2 = { padding:'9px 8px', border:'1px solid #d1d5db', fontWeight:600, fontSize:'14.5px', letterSpacing:'0.15px', color:'#111827' };
-const TD2 = { padding:'9px 8px', border:'1px solid #d1d5db', fontSize:'14.5px', fontWeight:400, color:'#111827' };
-
-/* ─── NORMALISE ─── */
-function normalise(bill) {
-  if (!bill) return null;
-
-  const rawItems = bill.items || [];
-  const items = rawItems.map((it) => ({
-    medicineName : it.name || it.description || '-',
-    genericName  : it.genericName || (it.medicine?.genericName) || '',
-    batchNumber  : it.batchNumber || it.batch || '-',
-    mfgDate      : it.mfgDate || null,
-    expiryDate   : it.expiryDate || null,
-    hsnCode      : it.hsnCode || '',
-    quantity     : Number(it.quantity) || 1,
-    unitOfMeasure: it.unitOfMeasure || 'Nos',
-    unitPrice    : Number(it.unitPrice) || 0,
-    discountPercent: Number(it.discountPercent) || 0,
-    discountAmount : Number(it.discountAmount) || 0,
-    gstPercent   : Number(it.gstPercent) || 0,
-    gstAmount    : Number(it.gstAmount) || 0,
-    isMedicine   : it.type === 'medicine' || it.category === 'Pharmacy',
-  }));
-
-  const subtotal     = items.reduce((s,i) => s + i.unitPrice * i.quantity, 0);
-  const totalDiscount= items.reduce((s,i) => s + i.discountAmount, 0);
-  const taxableValue = subtotal - totalDiscount;
-  const totalGst     = items.reduce((s,i) => s + i.gstAmount, 0);
-  const grandTotal   = Number(bill.totalAmount) || (taxableValue + totalGst);
-  const totalQty     = items.reduce((s,i) => s + i.quantity, 0);
-
-  const customerName = bill.patient?.name || 'Walk-in Customer';
-  const patientId    = bill.patient?.patientId || '';
-  const patientAge   = bill.patient?.age ?? '';
-  const patientGender= bill.patient?.gender || '';
-  const patientPhone = bill.patient?.phone || '';
-  const placeOfSupply= bill.placeOfSupply || '';
-  const invoiceNo    = bill.billNumber || String(bill._id || '').slice(-6).toUpperCase();
-  const invoiceDate  = bill.createdAt;
-  const paidAmount   = Number(bill.paidAmount) || grandTotal;
-  const dueAmount    = Number(bill.dueAmount) || 0;
-  const hsnCodes     = [...new Set(items.map(i=>i.hsnCode).filter(Boolean))].join(', ');
-
-  const gstMap = {};
-  items.forEach(it => {
-    const rate = it.gstPercent;
-    if (!gstMap[rate]) gstMap[rate] = { taxable:0, gst:0 };
-    gstMap[rate].taxable += it.unitPrice * it.quantity - it.discountAmount;
-    gstMap[rate].gst += it.gstAmount;
-  });
-
-  return {
-    items, subtotal, totalDiscount, taxableValue, totalGst,
-    grandTotal, totalQty, customerName, patientId,
-    patientAge, patientGender, patientPhone,
-    placeOfSupply, invoiceNo, invoiceDate,
-    paidAmount, dueAmount, hsnCodes, gstMap,
-  };
+function rupeesInWords(num) {
+  const rounded = Math.round(Number(num) || 0);
+  if (rounded <= 0) return 'Rupees Zero Only.';
+  const phrase = conv(rounded).toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+  return `Rupees ${phrase} Only.`;
 }
 
-/* ─── Helper: Get contrast text color ─── */
-function getContrastColor(hexColor) {
-  if (!hexColor) return '#ffffff';
-  const r = parseInt(hexColor.substr(1, 2), 16);
-  const g = parseInt(hexColor.substr(3, 2), 16);
-  const b = parseInt(hexColor.substr(5, 2), 16);
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-  return brightness > 155 ? '#000000' : '#ffffff';
+function fmtDateTime(d) {
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return '—';
+  const day = String(dt.getDate()).padStart(2, '0');
+  const mon = String(dt.getMonth() + 1).padStart(2, '0');
+  let h = dt.getHours();
+  const min = String(dt.getMinutes()).padStart(2, '0');
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${day}-${mon}-${dt.getFullYear()} ${h}:${min} ${ap}`;
 }
 
-/* ─── MAIN COMPONENT ─────────────────────────────────── */
+function fmtDate(d) {
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return '—';
+  const day = String(dt.getDate()).padStart(2, '0');
+  const mon = String(dt.getMonth() + 1).padStart(2, '0');
+  return `${day}-${mon}-${dt.getFullYear()}`;
+}
+
+function fmtExp(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${String(dt.getMonth() + 1).padStart(2, '0')}/${String(dt.getFullYear()).slice(-2)}`;
+}
+
+function formatAddress(address) {
+  if (!address) return '—';
+  if (typeof address === 'string') return address.trim() || '—';
+  const line = [address.street, address.city, address.state, address.pincode].filter(Boolean).join(', ');
+  return line || '—';
+}
+
+function billHeading(bill) {
+  const ip = bill?.billType === 'ip' || bill?.ipAdmission?.admissionNumber || bill?.ipAdmission?._id;
+  if (ip) return ['IN PATIENT BILL', 'IP Bill'];
+  if (bill?.billType === 'lab') return ['LABORATORY BILL', 'Lab Bill'];
+  if (bill?.billType === 'pharmacy') return ['PHARMACY BILL', 'Pharmacy Bill'];
+  if (bill?.billType === 'package') return ['PACKAGE BILL', 'Package Bill'];
+  return ['OUT PATIENT BILL', 'OP Bill'];
+}
+
+function patientTypeLabel(bill, net) {
+  if (bill?.status === 'cancelled') return 'Cancelled';
+  if (bill?.paymentMode === 'insurance' || bill?.insuranceClaim?.provider) return 'Insurance';
+  const due = bill?.dueAmount != null ? Number(bill.dueAmount) : null;
+  if (bill?.status === 'paid' || due === 0) return 'Cash';
+  if (due > 0) return 'Credit';
+  const paid = Number(bill?.paidAmount) || 0;
+  return paid + 0.009 < net ? 'Credit' : 'Cash';
+}
+
+function lineDiscount(item) {
+  const qty = Number(item.quantity) || 0;
+  const rate = Number(item.unitPrice) || 0;
+  const gross = qty * rate;
+  const discAmt = Number(item.discountAmount) || 0;
+  if (discAmt > 0) return Math.min(discAmt, gross);
+  const pct = Number(item.discountPercent) || 0;
+  return gross * (pct / 100);
+}
+
+function lastCapacity(totalRowCount) {
+  const totalsH = Math.max(1, totalRowCount) * 15;
+  return Math.max(1, Math.floor((212 - totalsH) / 17));
+}
+
+function paginateItems(items, lastCap) {
+  const last = Math.max(1, lastCap);
+  if (!items.length) return [[]];
+  if (items.length <= last) return [items.slice()];
+  const pages = [];
+  let index = 0;
+  while (index < items.length) {
+    const remaining = items.length - index;
+    if (remaining <= last) {
+      pages.push(items.slice(index));
+      break;
+    }
+    if (remaining <= FULL_CAP) {
+      pages.push(items.slice(index));
+      pages.push([]);
+      break;
+    }
+    pages.push(items.slice(index, index + FULL_CAP));
+    index += FULL_CAP;
+  }
+  return pages;
+}
+
+function MetaLine({ label, value }) {
+  return (
+    <div className="gms-meta-row">
+      <span className="gms-lbl">{label}</span>
+      <span className="gms-colon">:</span>
+      <span className="gms-val">{value || '—'}</span>
+    </div>
+  );
+}
+
+function BillPage({
+  pageItems,
+  startIndex,
+  pageNo,
+  pageCount,
+  isLast,
+  logo,
+  hospitalName,
+  hospitalAddress,
+  phone,
+  email,
+  title,
+  patientName,
+  doctorName,
+  patientAddress,
+  billNo,
+  billDate,
+  dueDate,
+  patientType,
+  billType,
+  totalRows,
+  summary,
+}) {
+  const numeric = new Set([4, 5, 6, 7, 8]);
+  return (
+    <div className="gms-page">
+      <div className="gms-head">
+        <div className="gms-logo">
+          {logo ? <img src={logo} alt="" /> : null}
+        </div>
+        <div className="gms-head-center">
+          <div className="gms-hospital">{hospitalName}</div>
+          {hospitalAddress ? <div className="gms-address">{hospitalAddress}</div> : null}
+          <div className="gms-title">{title}</div>
+        </div>
+        <div className="gms-contact">
+          <div>Phone : {phone || '—'}</div>
+          {email ? <div>{email}</div> : null}
+        </div>
+      </div>
+
+      <div className="gms-meta">
+        <div className="gms-meta-col">
+          <MetaLine label="Patient Name" value={patientName} />
+          <MetaLine label="Doctor Name" value={doctorName} />
+          <MetaLine label="Address" value={patientAddress} />
+        </div>
+        <div className="gms-meta-col">
+          <MetaLine label="Bill No." value={billNo} />
+          <MetaLine label="Bill Date" value={billDate} />
+          <MetaLine label="Due Date" value={dueDate} />
+          <MetaLine label="Patient Type" value={patientType} />
+          <MetaLine label="Bill Type" value={billType} />
+        </div>
+      </div>
+
+      <table className="gms-table">
+        <colgroup>
+          {COL_WIDTHS.map((width, index) => <col key={index} style={{ width }} />)}
+        </colgroup>
+        <thead>
+          <tr>
+            {HEADERS.map((label) => <th key={label}>{label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {pageItems.map((item, i) => {
+            const cells = [
+              String(startIndex + i + 1),
+              item.description,
+              item.batch,
+              item.expiry,
+              item.qty,
+              item.mrp,
+              item.rate,
+              item.disc,
+              item.amount,
+            ];
+            return (
+              <tr key={`${startIndex}-${i}`}>
+                {cells.map((value, c) => (
+                  <td key={c} className={c === 1 ? 'left' : (numeric.has(c) ? 'num' : 'mid')}>
+                    <span>{value}</span>
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div className="gms-after">
+        {isLast ? (
+          <table className="gms-totals">
+            <tbody>
+              {totalRows.map((row) => (
+                <tr key={row.label}>
+                  <td className={row.strong ? 'strong' : ''}>{row.label}</td>
+                  <td className="num strong">{row.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="gms-continued">Continued on next page</div>
+        )}
+      </div>
+
+      <div className="gms-sign">
+        {isLast ? (
+          <>
+            <div>No. Of Items : {summary.count}</div>
+            <div>Prepared By : {summary.preparedBy}</div>
+            <div className="gms-words">Amount in Words : {summary.words}</div>
+            <div>Authorised Signatory :</div>
+          </>
+        ) : <div />}
+      </div>
+
+      <div className="gms-foot">
+        <span>{DISCLAIMER}</span>
+        <span>Page {pageNo} of {pageCount}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadPdfA5, onDownloadThermal }) {
   const { branding } = useBranding();
   const organization = useSelector((s) => s.auth?.user?.organization);
-  const thangam = isThangamHospital(organization, branding);
-  const mukilan = isMukilanClinic(organization, branding);
   const hospitalName = (branding.hospitalName && branding.hospitalName !== 'Your Hospital Name')
     ? branding.hospitalName
     : (organization?.name || branding.hospitalName || 'Hospital');
-  const data = normalise(bill);
-  const advanceList = (() => {
-    const saved = Array.isArray(bill?.advanceLines)
-      ? bill.advanceLines.filter((row) => Number(row.amount) > 0)
-      : [];
-    if (saved.length) return saved;
-    if (Number(bill?.advanceAmount) > 0) {
-      return [{
-        amount: Number(bill.advanceAmount),
-        paidAt: bill?.ipAdmission?.admissionDate || bill?.createdAt,
-        mode: bill?.ipAdmission?.advancePaymentMode || '',
-      }];
-    }
-    return [];
-  })();
-  const advanceTotal = advanceList.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
-  const collectedNow = Number(bill?.paidAmount) || 0;
-  const balanceDue = Math.max((Number(bill?.totalAmount) || data?.grandTotal || 0) - collectedNow - advanceTotal, 0);
-  const [paperSize, setPaperSize] = useState('A4'); // A4 | A5 | A5L
-  useEffect(() => {
-    if (mukilan) setPaperSize('A5L');
-  }, [mukilan]);
 
-  if (!data) return null;
+  if (!bill) return null;
 
-  const primaryColor = branding.primaryColor || '#4338ca';
-  const textColor = getContrastColor(primaryColor);
-  const lightColor = primaryColor + '15';
-  const isA5Land = paperSize === 'A5L';
-  const isA5 = paperSize === 'A5' || isA5Land;
-  const pageWidth = paperSize === 'A5' ? 560 : 794;
-  const baseFont = isA5Land ? 12 : isA5 ? 12.5 : 13.5;
-
-  const toolbarBtn = (active) => ({
-    display:'flex', alignItems:'center', gap:8,
-    padding:'8px 14px',
-    background: active ? '#fff' : lightColor,
-    color: primaryColor,
-    border: active ? '2px solid #fff' : `1px solid ${primaryColor}`,
-    borderRadius:6, fontWeight:700, fontSize:'12px', cursor:'pointer',
-    fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
+  const [title, typeLabel] = billHeading(bill);
+  const when = bill.createdAt || bill.billDate || new Date();
+  const items = (bill.items || []).map((it) => {
+    const qty = Number(it.quantity) || 0;
+    const rate = Number(it.unitPrice) || 0;
+    const amount = Math.max(qty * rate - lineDiscount(it), 0);
+    return {
+      description: it.description || it.name || it.genericName || '—',
+      batch: it.batchNumber || it.batch || '',
+      expiry: fmtExp(it.expiryDate),
+      qty: Number.isInteger(qty) ? String(qty) : money(qty),
+      mrp: money(it.mrp != null ? it.mrp : rate),
+      rate: money(rate),
+      disc: money(it.discountPercent),
+      amount: money(amount),
+      amountValue: amount,
+      gst: Number(it.gstAmount) || (qty * rate * (Number(it.gstPercent) || 0) / 100),
+    };
   });
+
+  const itemsTotal = items.reduce((sum, it) => sum + it.amountValue, 0);
+  const gst = bill.totalGST != null
+    ? Number(bill.totalGST)
+    : items.reduce((sum, it) => sum + it.gst, 0);
+  const billDiscount = Number(bill.discountAmount) || 0;
+  const computed = itemsTotal - billDiscount + gst;
+  const net = bill.totalAmount != null ? Number(bill.totalAmount) : computed;
+  const roundOff = Number((net - computed).toFixed(2));
+  const advanceList = Array.isArray(bill.advanceLines)
+    ? bill.advanceLines.filter((row) => Number(row.amount) > 0)
+    : [];
+  const advance = advanceList.length
+    ? advanceList.reduce((sum, row) => sum + Number(row.amount || 0), 0)
+    : (Number(bill.advanceAmount) || 0);
+  const paid = Number(bill.paidAmount) || 0;
+  const balance = Math.max(net - advance - paid, 0);
+
+  const totalRows = [
+    { label: 'Total Amount', value: money(itemsTotal) },
+    { label: 'Discount (-)', value: money(billDiscount) },
+    { label: 'GST', value: money(gst) },
+    { label: 'Round Off', value: money(roundOff) },
+    { label: 'Net Amount', value: money(net), strong: true },
+  ];
+  if (advance > 0.009) totalRows.push({ label: 'Advance (-)', value: money(advance) });
+  if (advance > 0.009 || (paid > 0.009 && balance > 0.009)) {
+    if (paid > 0.009) totalRows.push({ label: 'Amount Paid', value: money(paid) });
+    totalRows.push({ label: 'Balance Due', value: money(balance), strong: true });
+  }
+
+  const pages = paginateItems(items, lastCapacity(totalRows.length));
+  const preparedBy = (bill.createdBy && typeof bill.createdBy === 'object' && bill.createdBy.name)
+    || (bill.billType === 'pharmacy' ? 'Pharmacy' : 'Billing');
+
+  let running = 0;
+  const sheets = pages.map((pageItems) => {
+    const startIndex = running;
+    running += pageItems.length;
+    return { pageItems, startIndex };
+  });
+
+  const primary = branding.primaryColor || '#0f172a';
+  const patientLabel = bill.patient?.name || 'Walk-in';
+  const statusLabel = String(bill.status || 'pending').replace(/^./, (c) => c.toUpperCase());
+  const dueNow = Number(bill.dueAmount) || 0;
 
   return (
     <>
-      {/* ── Toolbar (hidden on print) ── */}
-      <div style={{
-        position:'fixed', top:0, left:0, right:0, zIndex:10001,
-        background:primaryColor, display:'flex', gap:10, flexWrap:'wrap',
-        padding:'10px 20px', justifyContent:'flex-end', alignItems:'center',
-        boxShadow:'0 2px 8px rgba(0,0,0,0.15)',
-      }}>
-        <span style={{ color:'#fff', fontSize:12, fontWeight:600, marginRight:'auto' }}>
-          {isA5Land ? 'Mukilan Clinic · A5 landscape' : 'Paper size'}
-        </span>
-        {!mukilan && (
-          <>
-            <button type="button" onClick={() => setPaperSize('A4')} style={toolbarBtn(paperSize === 'A4')}>
-              A4
+      <div className="gms-preview-chrome">
+        <div className="gms-preview-id">
+          <div>
+            <div className="gms-preview-kicker">{title}</div>
+            <div className="gms-preview-billno">{bill.billNumber || 'Bill preview'}</div>
+            <div className="gms-preview-sub">{patientLabel} · {sheets.length} page{sheets.length === 1 ? '' : 's'} · A5 landscape</div>
+          </div>
+          <span className={`gms-preview-pill gms-preview-pill--${bill.status || 'pending'}`}>{statusLabel}</span>
+          <div className="gms-preview-money">
+            <span>Net ₹{money(net)}</span>
+            <span>{dueNow > 0 ? `Due ₹${money(dueNow)}` : 'Settled'}</span>
+          </div>
+        </div>
+        <div className="gms-preview-actions">
+          <button type="button" onClick={() => window.print()} className="gms-preview-print">
+            <Printer size={16} /> Print
+          </button>
+          {onDownloadPdf && (
+            <button type="button" onClick={() => onDownloadPdf(bill._id)} className="gms-preview-ghost">
+              <Download size={15} /> PDF A4
             </button>
-            <button type="button" onClick={() => setPaperSize('A5')} style={toolbarBtn(paperSize === 'A5')}>
-              A5
+          )}
+          {onDownloadPdfA5 && (
+            <button type="button" onClick={() => onDownloadPdfA5(bill._id)} className="gms-preview-ghost">
+              <Download size={15} /> PDF A5
             </button>
-          </>
-        )}
-        <button type="button" onClick={() => window.print()} style={{
-          display:'flex', alignItems:'center', gap:8,
-          padding:'8px 20px', background:'#fff', color:primaryColor,
-          border:'none', borderRadius:6, fontWeight:600, fontSize:'13px', cursor:'pointer',
-          fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif", boxShadow:'0 1px 3px rgba(0,0,0,0.1)',
-        }}>
-          <Printer size={16}/> {isA5Land ? 'Print A5 Landscape' : `Print ${paperSize}`}
-        </button>
-        {onDownloadPdf && !mukilan && (
-          <button type="button" onClick={() => onDownloadPdf(bill._id)} style={{
-            display:'flex', alignItems:'center', gap:8,
-            padding:'8px 16px', background:lightColor, color:primaryColor,
-            border:`1px solid ${primaryColor}`, borderRadius:6, fontWeight:600, fontSize:'12px', cursor:'pointer',
-            fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-          }}>
-            PDF A4
+          )}
+          {onDownloadThermal && (
+            <button type="button" onClick={() => onDownloadThermal(bill._id)} className="gms-preview-ghost">
+              Thermal
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="gms-preview-close" aria-label="Close preview">
+            <X size={16} />
           </button>
-        )}
-        {onDownloadPdfA5 && (
-          <button type="button" onClick={() => onDownloadPdfA5(bill._id)} style={{
-            display:'flex', alignItems:'center', gap:8,
-            padding:'8px 16px', background:lightColor, color:primaryColor,
-            border:`1px solid ${primaryColor}`, borderRadius:6, fontWeight:600, fontSize:'12px', cursor:'pointer',
-            fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-          }}>
-            {mukilan ? 'PDF A5 Landscape' : 'PDF A5'}
-          </button>
-        )}
-        {onDownloadThermal && (
-          <button type="button" onClick={() => onDownloadThermal(bill._id)} style={{
-            display:'flex', alignItems:'center', gap:8,
-            padding:'8px 16px', background:lightColor, color:primaryColor,
-            border:`1px solid ${primaryColor}`, borderRadius:6, fontWeight:600, fontSize:'12px', cursor:'pointer',
-            fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-          }}>
-            Thermal
-          </button>
-        )}
-        <button type="button" onClick={onClose} style={{
-          display:'flex', alignItems:'center', gap:8,
-          padding:'8px 16px', background:'#f3f4f6', color:'#374151',
-          border:'none', borderRadius:6, fontWeight:600, fontSize:'13px', cursor:'pointer',
-          fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-        }}>
-          <X size={16}/> Close
-        </button>
+        </div>
       </div>
 
-      {/* ── Backdrop + scroll wrapper ── */}
-      <div id="invoice-print-backdrop" style={{
-        position:'fixed', inset:0, zIndex:10000, background:'rgba(0,0,0,0.65)',
-        overflowY:'auto', paddingTop:60, paddingBottom:40,
-        display:'flex', justifyContent:'center',
-        fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-      }}>
-        {/* ══════════════ INVOICE ROOT ══════════════ */}
-        <div id="invoice-print-root" data-paper={paperSize} style={{
-          background:'#fff', width:pageWidth,
-          fontFamily:"'IBM Plex Sans', 'Segoe UI', sans-serif",
-          fontSize:`${baseFont}px`, color:'#111827', fontWeight:400,
-          border:`2px solid ${primaryColor}`, boxShadow:'0 8px 40px rgba(0,0,0,0.25)',
-          borderRadius:'2px',
-        }}>
-
-          {/* ══ HEADER ══ */}
-          <div style={{
-            display:'flex', justifyContent:'space-between', alignItems:'center',
-            padding: isA5Land ? '8px 12px 6px' : '16px 20px 12px', borderBottom:`2px solid ${primaryColor}`,
-            background:'#fafbfc',
-          }}>
-            {/* Left */}
-            <div style={{ display:'flex', gap: isA5Land ? 10 : 16, alignItems:'center', flex:1 }}>
-              {branding.logo
-                ? <img src={branding.logo} alt="" style={{ width: isA5Land ? 48 : 88, height: isA5Land ? 48 : 88, objectFit:'contain' }}/>
-                : (
-                  <div style={{
-                    width: isA5Land ? 48 : 88, height: isA5Land ? 48 : 88, background:lightColor,
-                    border:`2px solid ${primaryColor}`, borderRadius:8,
-                    display:'flex', alignItems:'center', justifyContent:'center',
-                    fontWeight:400, fontSize:11, color:primaryColor, textAlign:'center',
-                    fontFamily:"'Segoe UI', sans-serif",
-                  }}>
-                    {hospitalName?.split(' ').slice(0, 2).join('\n') || 'MEDI\nCARE'}
-                  </div>
-                )
-              }
-              <div style={{ flex:1 }}>
-                <div style={{ fontSize: isA5Land ? 20 : 28, fontWeight:600, color:primaryColor, lineHeight:1.1, letterSpacing:'-0.5px' }}>
-                  {hospitalName}
-                </div>
-                <div style={{ fontSize:12, color:'#374151', marginTop:4, fontWeight:400 }}>
-                  📍 {branding.address || '13 Health Street, Mumbai, Maharashtra, India'}
-                </div>
-                {branding.phone && (
-                  <div style={{ fontSize:12, color:'#374151', fontWeight:400 }}>
-                    📞 {branding.phone}
-                  </div>
-                )}
-                {branding.drugLicenseNumber && (
-                  <div style={{ fontSize:12, color:'#374151', fontWeight:500 }}>
-                    DL No: {branding.drugLicenseNumber}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right — Status badge */}
-            <div style={{
-              border:`2px solid ${primaryColor}`, borderRadius:8,
-              padding: isA5Land ? '6px 12px' : '12px 20px', textAlign:'center', minWidth: isA5Land ? 88 : 120,
-              background:lightColor, marginLeft:20,
-            }}>
-              <div style={{ fontSize:13, fontWeight:400, color:primaryColor, whiteSpace:'nowrap', letterSpacing:'1px', textTransform:'uppercase' }}>
-                {bill.status?.toUpperCase() || 'ISSUED'}
-              </div>
-            </div>
-          </div>
-
-          {/* ══ BILL HEADING ══ */}
-          <div style={{
-            textAlign:'center', padding:'8px 12px',
-            borderBottom:'1px solid #d1d5db', background:'#fafbfc',
-          }}>
-            <div style={{
-              fontSize: thangam ? 18 : 15, fontWeight: thangam ? 700 : 500, color:primaryColor,
-              letterSpacing:'1px', textTransform:'uppercase',
-            }}>
-              {thangam ? 'BILL' : 'TAX INVOICE'}
-            </div>
-          </div>
-
-          {/* ══ CUSTOMER DETAIL + INVOICE META ══ */}
-          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', borderBottom:'1px solid #d1d5db' }}>
-
-            {/* Customer */}
-            <div style={{ borderRight:'1px solid #d1d5db' }}>
-              <div style={{
-                background:primaryColor, color:textColor, fontWeight:400,
-                fontSize:'12px', textAlign:'center', padding:'6px', letterSpacing:'0.3px',
-              }}>PATIENT DETAILS</div>
-              <div style={{ padding:'10px 12px' }}>
-                <table style={{ width:'100%', borderCollapse:'collapse', fontSize: isA5 ? '12px' : '13px' }}>
-                  <tbody>
-                    <tr style={{ borderBottom:'1px solid #f0f0f0' }}>
-                      <td style={{ fontWeight:400, width:88, paddingBottom:6, paddingRight:10, color:'#374151', verticalAlign:'top' }}>Name</td>
-                      <td style={{ paddingBottom:6, color:'#111827', fontWeight:400 }}>{data.customerName}</td>
-                    </tr>
-                    <tr style={{ borderBottom:'1px solid #f0f0f0' }}>
-                      <td style={{ fontWeight:400, width:88, paddingBottom:6, paddingRight:10, color:'#374151', verticalAlign:'top' }}>UHID</td>
-                      <td style={{ paddingBottom:6, color:'#111827', fontWeight:400, fontFamily:"'Courier New', monospace" }}>
-                        {data.patientId || '—'}
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom:'1px solid #f0f0f0' }}>
-                      <td style={{ fontWeight:400, width:88, paddingBottom:6, paddingRight:10, color:'#374151', verticalAlign:'top' }}>Age / Sex</td>
-                      <td style={{ paddingBottom:6, color:'#111827', fontWeight:400 }}>
-                        {data.patientAge !== '' && data.patientAge != null ? data.patientAge : '—'}
-                        {data.patientGender ? ` / ${data.patientGender}` : ''}
-                      </td>
-                    </tr>
-                    <tr style={{ borderBottom:'1px solid #f0f0f0' }}>
-                      <td style={{ fontWeight:400, width:88, paddingBottom:6, paddingRight:10, color:'#374151', verticalAlign:'top' }}>Phone</td>
-                      <td style={{ paddingBottom:6, color:'#111827', fontWeight:400 }}>
-                        {data.patientPhone || '—'}
-                      </td>
-                    </tr>
-                    {data.placeOfSupply ? (
-                      <tr>
-                        <td style={{ fontWeight:400, paddingBottom:2, paddingRight:10, color:'#374151', verticalAlign:'top' }}>
-                          Place of Supply
-                        </td>
-                        <td style={{ paddingBottom:2, color:'#111827', fontWeight:400 }}>
-                          {data.placeOfSupply}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Invoice meta */}
-            <div style={{ padding:'12px 14px' }}>
-              <table style={{ width:'100%', borderCollapse:'collapse', fontSize: isA5 ? '12px' : '13px' }}>
-                <tbody>
-                  <tr>
-                    <td style={{ paddingBottom:6, color:'#374151', fontWeight:400 }}>Invoice No.</td>
-                    <td style={{ fontWeight:400, fontSize:14, paddingBottom:6, textAlign:'right', color:primaryColor, fontFamily:"'Courier New', monospace" }}>
-                      {data.invoiceNo}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ paddingBottom:6, color:'#374151', fontWeight:400 }}>Date</td>
-                    <td style={{ fontWeight:400, paddingBottom:6, textAlign:'right', color:'#111827', fontFamily:"'Courier New', monospace" }}>
-                      {fmtDate(data.invoiceDate)}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={{ paddingBottom:2, color:'#374151', fontWeight:400 }}>Time</td>
-                    <td style={{ fontWeight:400, paddingBottom:2, textAlign:'right', color:'#111827', fontFamily:"'Courier New', monospace" }}>
-                      {fmtTime(data.invoiceDate)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* ══ ITEMS TABLE ══ */}
-          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px', borderBottom:'1px solid #d1d5db' }}>
-            <thead>
-              <tr style={{ background:primaryColor, color:textColor }}>
-                <th style={{ ...TH, width:'4%'  }}>Sr.</th>
-                <th style={{ ...TH, width:'28%', textAlign:'left' }}>Medicine Name</th>
-                <th style={{ ...TH, width:'9%'  }}>Batch No</th>
-                <th style={{ ...TH, width:'8%'  }}>MFG Date</th>
-                <th style={{ ...TH, width:'8%'  }}>Expiry</th>
-                <th style={{ ...TH, width:'7%'  }}>HSN/SAC</th>
-                <th style={{ ...TH, width:'7%'  }}>Qty</th>
-                <th style={{ ...TH, width:'8%'  }}>Rate</th>
-                <th style={{ ...TH, width:'5%'  }}>GST%</th>
-                <th style={{ ...TH, width:'5%'  }}>Disc%</th>
-                <th style={{ ...TH, width:'11%', textAlign:'right' }}>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((item, i) => {
-                const taxable = item.unitPrice * item.quantity - item.discountAmount;
-                const withGst = taxable + item.gstAmount;
-                return (
-                  <tr key={i} style={{ background: i%2===0 ? '#fff' : '#f9fafb' }}>
-                    <td style={TDc}>{i+1}</td>
-                    <td style={{ ...TD, textAlign:'left' }}>
-                      <div style={{ fontWeight:400, color:'#111827' }}>
-                        {item.genericName || item.medicineName}
-                      </div>
-                      {item.genericName && item.medicineName && item.genericName !== item.medicineName && (
-                        <div style={{ fontSize:11, color:'#4b5563', marginTop:2 }}>{item.medicineName}</div>
-                      )}
-                    </td>
-                    <td style={TDc}>{item.batchNumber}</td>
-                    <td style={TDc}>{item.mfgDate ? fmtMonthYear(item.mfgDate) : '-'}</td>
-                    <td style={TDc}>{item.expiryDate ? fmtMonthYear(item.expiryDate) : '-'}</td>
-                    <td style={TDc}>{item.hsnCode || '-'}</td>
-                    <td style={TDc}>{item.quantity} {item.unitOfMeasure}</td>
-                    <td style={TDr}>{fmt2(item.unitPrice)}</td>
-                    <td style={TDc}>{fmt2(item.gstPercent)}</td>
-                    <td style={TDc}>{fmt2(item.discountPercent)}</td>
-                    <td style={TDr}>{fmt2(withGst)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr style={{ borderTop:`2px solid ${primaryColor}`, fontWeight:400, background:'#f9fafb' }}>
-                <td colSpan={6} style={{ ...TD, textAlign:'right', fontWeight:400, color:'#111827' }}>TOTAL</td>
-                <td style={TDc} colSpan={4}></td>
-                <td style={{ ...TDr, fontSize:12, fontWeight:400, color:primaryColor, background:lightColor }}>
-                  {fmtINR(data.grandTotal)}
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-
-          {/* ══ TOTAL IN WORDS ══ */}
-          <div className="inv-print-totals" style={{ padding:'10px 12px', borderBottom:'1px solid #d1d5db', background:'#f9fafb' }}>
-            <span style={{ fontWeight:400, color:'#374151', fontSize:'12px', letterSpacing:'0.2px' }}>TOTAL IN WORDS</span>
-            <div style={{ fontWeight:400, fontSize:'13px', marginTop:4, textTransform:'uppercase', color:'#111827', letterSpacing:'0.3px', fontFamily:"'Courier New', monospace" }}>
-              {numberToWords(data.grandTotal)}
-            </div>
-          </div>
-
-          {/* ══ SUMMARY TABLE ══ */}
-          <table className="inv-print-totals" style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px', borderBottom:'1px solid #d1d5db' }}>
-            <thead>
-              <tr style={{ background:'#f0f0f0' }}>
-                <th style={{ ...TH2, textAlign:'left', width:'50%', color:'#374151' }}>Description</th>
-                <th style={{ ...TH2, textAlign:'right', width:'15%', color:'#374151' }}>Amount</th>
-                <th style={{ ...TH2, textAlign:'center', width:'15%', color:'#374151' }}>GST %</th>
-                <th style={{ ...TH2, textAlign:'right', width:'20%', color:'#374151' }}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr style={{ background:'#fff' }}>
-                <td style={{ ...TD2, textAlign:'left', fontWeight:400, color:'#374151' }}>Subtotal</td>
-                <td style={{ ...TD2, textAlign:'right', color:'#111827', fontWeight:400 }}>{fmt2(data.subtotal)}</td>
-                <td style={{ ...TD2, textAlign:'center', color:'#4b5563' }}>—</td>
-                <td style={{ ...TD2, textAlign:'right', color:'#111827', fontWeight:400 }}>{fmt2(data.subtotal)}</td>
-              </tr>
-              {data.totalDiscount > 0 && (
-                <tr style={{ background:'#fef3c7' }}>
-                  <td style={{ ...TD2, textAlign:'left', fontWeight:400, color:'#d97706' }}>Discount</td>
-                  <td style={{ ...TD2, textAlign:'right', color:'#d97706', fontWeight:400 }}>−{fmt2(data.totalDiscount)}</td>
-                  <td style={{ ...TD2, textAlign:'center', color:'#d97706' }}>—</td>
-                  <td style={{ ...TD2, textAlign:'right', color:'#d97706', fontWeight:400 }}>−{fmt2(data.totalDiscount)}</td>
-                </tr>
-              )}
-              <tr style={{ fontWeight:400, background:'#f0f0f0', borderTop:'1px solid #d1d5db', borderBottom:'1px solid #d1d5db' }}>
-                <td style={{ ...TD2, textAlign:'left', fontWeight:400, color:'#111827' }}>Taxable Value</td>
-                <td style={{ ...TD2, textAlign:'right', fontWeight:400, color:'#111827' }}>{fmt2(data.taxableValue)}</td>
-                <td style={{ ...TD2, textAlign:'center', color:'#4b5563' }}>—</td>
-                <td style={{ ...TD2, textAlign:'right', fontWeight:400, color:'#111827' }}>{fmt2(data.taxableValue)}</td>
-              </tr>
-              <tr style={{ background:'#fff' }}>
-                <td style={{ ...TD2, textAlign:'left', color:'#374151', fontWeight:400 }}>IGST on Taxable</td>
-                <td style={{ ...TD2, textAlign:'right', color:'#4b5563' }}>—</td>
-                <td style={{ ...TD2, textAlign:'center', color:'#111827', fontWeight:400 }}>{Object.keys(data.gstMap).join('/')}</td>
-                <td style={{ ...TD2, textAlign:'right', color:'#111827', fontWeight:400 }}>{fmt2(data.totalGst)}</td>
-              </tr>
-              <tr style={{ fontWeight:400, background:primaryColor, color:textColor }}>
-                <td style={{ ...TD2, background:primaryColor, color:textColor, textAlign:'left', fontWeight:400 }}>{advanceTotal > 0 ? 'BILL TOTAL' : 'GRAND TOTAL'}</td>
-                <td style={{ ...TD2, background:primaryColor, color:textColor, textAlign:'right' }}>—</td>
-                <td style={{ ...TD2, background:primaryColor, color:textColor, textAlign:'center' }}>—</td>
-                <td style={{ ...TD2, background:primaryColor, color:textColor, textAlign:'right', fontWeight:400, fontSize:'12px' }}>{fmt2(data.grandTotal)}</td>
-              </tr>
-              {advanceList.map((row, idx) => (
-                <tr key={`adv-${idx}`} style={{ background:'#ecfdf5' }}>
-                  <td style={{ ...TD2, textAlign:'left', color:'#047857', fontWeight:400 }}>
-                    Advance paid{row.paidAt ? ` (${fmtDate(row.paidAt)})` : ''}
-                    {row.mode ? ` · ${String(row.mode).replace(/_/g, ' ')}` : ''}
-                  </td>
-                  <td style={{ ...TD2, textAlign:'right', color:'#047857' }}>−{fmt2(row.amount)}</td>
-                  <td style={{ ...TD2, textAlign:'center', color:'#047857' }}>—</td>
-                  <td style={{ ...TD2, textAlign:'right', color:'#047857', fontWeight:400 }}>−{fmt2(row.amount)}</td>
-                </tr>
-              ))}
-              {advanceTotal > 0 && (
-                <tr style={{ background:'#f0fdf4' }}>
-                  <td style={{ ...TD2, textAlign:'left', fontWeight:600, color:'#065f46' }}>
-                    Balance due (Bill total − Advance paid{collectedNow > 0 ? ' − Amount paid' : ''})
-                  </td>
-                  <td style={{ ...TD2, textAlign:'right', color:'#065f46' }}>{fmt2(data.grandTotal)}</td>
-                  <td style={{ ...TD2, textAlign:'center', color:'#065f46' }}>− {fmt2(advanceTotal)}</td>
-                  <td style={{ ...TD2, textAlign:'right', fontWeight:700, color:'#065f46', fontSize:'13px' }}>{fmt2(balanceDue)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-
-          {/* ══ AUTHORISED SIGNATORY + PATIENT SIGNATURE ══ */}
-          <div className="inv-print-footer" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', borderBottom:'1px solid #d1d5db' }}>
-
-            {/* Authorised Signatory */}
-            <div style={{
-              borderRight:'1px solid #d1d5db',
-              padding:'14px 16px',
-              display:'flex', flexDirection:'column',
-              alignItems:'center', justifyContent:'space-between',
-              textAlign:'center', minHeight: isA5Land ? 72 : 120,
-            }}>
-              <div style={{ fontSize:'12px', color:'#374151', lineHeight:1.7, fontWeight:400 }}>
-                Certified that the particulars given above are<br/>true and correct.
-              </div>
-              <div>
-                <div style={{ fontWeight:400, fontSize:'12.5px', color:primaryColor, marginTop:10, letterSpacing:'0.2px' }}>
-                  For {hospitalName}
-                </div>
-                <div style={{
-                  fontSize:'12px', color:'#374151', marginTop: isA5Land ? 16 : 38,
-                  borderTop:`1px solid #d1d5db`, paddingTop:6, fontWeight:400,
-                }}>
-                  Authorised Signatory
-                </div>
-              </div>
-            </div>
-
-            {/* Patient Signature */}
-            <div style={{
-              display:'flex', flexDirection:'column',
-              justifyContent:'flex-end', alignItems:'center', padding:'12px 16px',
-              minHeight: isA5Land ? 72 : 120,
-            }}>
-              <div style={{
-                fontSize:'12px', color:'#374151',
-                borderTop:'1px solid #d1d5db', paddingTop:6,
-                textAlign:'center', width:'75%', fontWeight:400,
-              }}>
-                Patient Signature
-              </div>
-            </div>
-          </div>
-
-          {/* ══ FOOTER ══ */}
-          <div className="inv-print-footer" style={{
-            textAlign:'center', padding:'10px 16px',
-            fontSize:'13px', color:'#374151', background:'#f9fafb',
-            borderTop:'1px solid #e5e7eb', fontStyle:'italic', fontWeight:400, letterSpacing:'0.2px',
-          }}>
-            {branding.footerNote || 'Thank you for choosing our hospital. We look forward to serving you again.'}
-          </div>
-
-        </div>{/* end invoice root */}
-      </div>{/* end backdrop */}
+      <div id="gms-bill-backdrop">
+        <div id="gms-bill-root">
+          {sheets.map((sheet, index) => (
+            <BillPage
+              key={sheet.startIndex}
+              pageItems={sheet.pageItems}
+              startIndex={sheet.startIndex}
+              pageNo={index + 1}
+              pageCount={sheets.length}
+              isLast={index === sheets.length - 1}
+              logo={branding.logo || organization?.logo || ''}
+              hospitalName={hospitalName}
+              hospitalAddress={branding.address || ''}
+              phone={branding.phone || ''}
+              email={branding.email || ''}
+              title={title}
+              patientName={(bill.patient?.name || 'WALK-IN CUSTOMER').toUpperCase()}
+              doctorName={bill.doctor?.name || '—'}
+              patientAddress={formatAddress(bill.patient?.address)}
+              billNo={bill.billNumber || '—'}
+              billDate={fmtDateTime(when)}
+              dueDate={fmtDate(when)}
+              patientType={patientTypeLabel(bill, net)}
+              billType={typeLabel}
+              totalRows={totalRows}
+              summary={{
+                count: items.length,
+                preparedBy,
+                words: rupeesInWords(net),
+              }}
+            />
+          ))}
+        </div>
+      </div>
 
       <style>{`
-        #invoice-print-root[data-paper="A5L"] th,
-        #invoice-print-root[data-paper="A5L"] td {
-          padding: 4px 5px !important;
-          font-size: 11px !important;
-          line-height: 1.3 !important;
+        .gms-preview-chrome {
+          position: fixed;
+          top: 12px;
+          left: 16px;
+          right: 16px;
+          z-index: 10001;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          flex-wrap: wrap;
+          padding: 12px 14px;
+          background: rgba(255, 255, 255, 0.94);
+          border: 1px solid rgba(15, 23, 42, 0.08);
+          border-radius: 16px;
+          box-shadow: 0 10px 40px rgba(15, 23, 42, 0.12);
+          backdrop-filter: blur(10px);
+          font-family: Arial, Helvetica, sans-serif;
         }
+        .gms-preview-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+        .gms-preview-kicker { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; }
+        .gms-preview-billno { font-size: 16px; font-weight: 700; color: #0f172a; }
+        .gms-preview-sub { font-size: 12px; color: #64748b; }
+        .gms-preview-pill {
+          font-size: 11px;
+          font-weight: 700;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: #e2e8f0;
+          color: #334155;
+        }
+        .gms-preview-pill--paid { background: #dcfce7; color: #166534; }
+        .gms-preview-pill--partial { background: #fef3c7; color: #92400e; }
+        .gms-preview-pill--pending, .gms-preview-pill--draft { background: #fee2e2; color: #991b1b; }
+        .gms-preview-money { display: flex; flex-direction: column; font-size: 12px; font-weight: 700; color: #0f172a; }
+        .gms-preview-money span:last-child { font-weight: 500; color: #64748b; }
+        .gms-preview-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+        .gms-preview-print, .gms-preview-ghost, .gms-preview-close {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          border-radius: 10px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          padding: 8px 12px;
+        }
+        .gms-preview-print { background: ${primary}; color: #fff; border: none; }
+        .gms-preview-ghost { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
+        .gms-preview-close { background: #f1f5f9; color: #334155; border: none; padding: 8px; }
+        #gms-bill-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 10000;
+          overflow: auto;
+          padding: 108px 16px 40px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          background:
+            radial-gradient(circle at top, rgba(255,255,255,0.9), rgba(226,232,240,0.2) 28%),
+            linear-gradient(180deg, #eef2f7 0%, #dbe3ee 100%);
+        }
+        #gms-bill-root .gms-page {
+          width: 734px;
+          min-height: 499px;
+          box-sizing: border-box;
+          background: #fff;
+          color: #111;
+          font-family: Arial, Helvetica, sans-serif;
+          border: 1px solid #111;
+          padding: 8px 10px 6px;
+          display: flex;
+          flex-direction: column;
+          box-shadow: 0 22px 50px rgba(15, 23, 42, 0.16);
+        }
+        #gms-bill-root .gms-page + .gms-page { margin-top: 16px; }
+        #gms-bill-root .gms-head {
+          position: relative;
+          min-height: 72px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          padding: 0 180px 8px;
+          border-bottom: 1px solid #111;
+        }
+        #gms-bill-root .gms-logo {
+          position: absolute;
+          left: 0;
+          top: 2px;
+          width: 64px;
+          height: 64px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        #gms-bill-root .gms-logo img {
+          width: 60px;
+          height: 60px;
+          object-fit: contain;
+          display: block;
+        }
+        #gms-bill-root .gms-head-center { width: 100%; }
+        #gms-bill-root .gms-hospital { font-size: 20px; font-weight: 700; line-height: 1.15; }
+        #gms-bill-root .gms-address { font-size: 11px; line-height: 1.3; margin-top: 2px; }
+        #gms-bill-root .gms-title { font-size: 14px; font-weight: 700; letter-spacing: 0.4px; margin-top: 3px; }
+        #gms-bill-root .gms-contact {
+          position: absolute;
+          right: 0;
+          top: 10px;
+          width: 168px;
+          text-align: right;
+          font-size: 11px;
+          line-height: 1.35;
+        }
+        #gms-bill-root .gms-meta {
+          position: relative;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          border-bottom: 1px solid #111;
+          margin: 0 0 6px;
+        }
+        #gms-bill-root .gms-meta::before {
+          content: '';
+          position: absolute;
+          left: 50%;
+          top: -1px;
+          bottom: -1px;
+          border-left: 1px solid #111;
+        }
+        #gms-bill-root .gms-meta-col { min-width: 0; padding: 3px 10px 3px 0; }
+        #gms-bill-root .gms-meta-col + .gms-meta-col { padding: 3px 0 3px 12px; }
+        #gms-bill-root .gms-meta-row {
+          display: grid;
+          grid-template-columns: 108px 16px minmax(0, 1fr);
+          align-items: center;
+          height: 18px;
+          font-size: 12px;
+          line-height: 18px;
+        }
+        #gms-bill-root .gms-lbl { font-weight: 700; white-space: nowrap; }
+        #gms-bill-root .gms-colon { font-weight: 700; text-align: center; }
+        #gms-bill-root .gms-val {
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        #gms-bill-root .gms-table {
+          width: 100%;
+          box-sizing: border-box;
+          border-collapse: separate;
+          border-spacing: 0;
+          table-layout: fixed;
+          font-size: 11px;
+          border-left: 1px solid #111;
+          border-top: 1px solid #111;
+        }
+        #gms-bill-root .gms-table th,
+        #gms-bill-root .gms-table td {
+          border: none;
+          border-right: 1px solid #111;
+          border-bottom: 1px solid #111;
+          padding: 3px 4px;
+          vertical-align: middle;
+          line-height: 1.2;
+        }
+        #gms-bill-root .gms-table td span {
+          display: block;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        #gms-bill-root .gms-table th {
+          font-weight: 700;
+          text-align: center;
+          white-space: normal;
+          height: 26px;
+          line-height: 1.15;
+        }
+        #gms-bill-root .gms-table td.left { text-align: left; padding-left: 6px; }
+        #gms-bill-root .gms-table td.mid { text-align: center; }
+        #gms-bill-root .gms-table td.num { text-align: right; padding-right: 6px; font-variant-numeric: tabular-nums; }
+        #gms-bill-root .gms-after {
+          display: flex;
+          justify-content: flex-end;
+          margin-top: 8px;
+        }
+        #gms-bill-root .gms-continued { margin-right: auto; font-size: 11.5px; padding: 4px 0; }
+        #gms-bill-root .gms-totals {
+          width: 29%;
+          border-collapse: collapse;
+          font-size: 12px;
+        }
+        #gms-bill-root .gms-totals td {
+          border: 1px solid #111;
+          padding: 3px 8px;
+        }
+        #gms-bill-root .gms-totals td.num { text-align: right; font-weight: 700; width: 90px; }
+        #gms-bill-root .gms-totals td.strong { font-weight: 700; }
+        #gms-bill-root .gms-sign {
+          margin-top: auto;
+          display: grid;
+          grid-template-columns: 1fr 29%;
+          gap: 3px 8px;
+          align-items: baseline;
+          font-size: 11.5px;
+          padding-top: 8px;
+        }
+        #gms-bill-root .gms-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        #gms-bill-root .gms-foot {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          margin-top: 6px;
+          padding-top: 4px;
+          border-top: 1px solid #111;
+          font-size: 9px;
+          font-weight: 700;
+        }
+        #gms-bill-root .gms-foot span:first-child {
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        #gms-bill-root .gms-foot span:last-child { flex: none; }
         @media print {
-          @page {
-            size: ${isA5Land ? 'A5 landscape' : `${paperSize} portrait`};
-            margin: ${isA5Land ? '5mm' : isA5 ? '8mm' : '10mm'};
-          }
-
-          html, body {
-            height: auto !important;
-            overflow: visible !important;
-          }
-
+          .gms-preview-chrome { display: none !important; }
+          #gms-bill-root .gms-page { box-shadow: none !important; }
+          @page { size: A5 landscape; margin: 4mm; }
+          html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
           body * { visibility: hidden !important; }
-          #invoice-print-root,
-          #invoice-print-root * { visibility: visible !important; }
-
-          /* Critical fix: the on-screen preview wrapper is
-             position:fixed with inset:0 and overflow-y:auto, so it is
-             viewport-sized. Because the invoice root is absolutely
-             positioned INSIDE that wrapper, the fixed/scroll container
-             was clipping everything past one page's height when
-             printing -- that's why long bills (lots of medicines) got
-             squashed onto a single page instead of flowing onto page
-             2, 3, etc. Neutralising the wrapper for print lets the
-             invoice flow naturally across pages. */
-          #invoice-print-backdrop {
+          #gms-bill-backdrop,
+          #gms-bill-backdrop * {
+            visibility: visible !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          #gms-bill-backdrop {
             position: static !important;
             inset: auto !important;
             overflow: visible !important;
             height: auto !important;
-            max-height: none !important;
             padding: 0 !important;
             margin: 0 !important;
             display: block !important;
             background: none !important;
           }
-
-          #invoice-print-root {
-            /* absolute (not fixed) so overflow continues on next pages */
+          #gms-bill-root {
             position: absolute !important;
-            left: 0 !important; top: 0 !important;
+            left: 0 !important;
+            top: 0 !important;
             width: 100% !important;
-            max-width: ${paperSize === 'A5' ? '148mm' : '210mm'} !important;
+          }
+          #gms-bill-root .gms-page {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 136mm;
             height: auto !important;
+            margin: 0 !important;
             overflow: visible !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-            font-size: ${isA5Land ? '9.5pt' : isA5 ? '10.5pt' : '11pt'} !important;
-            line-height: 1.35 !important;
+            page-break-after: always;
+            break-after: page;
           }
-          #invoice-print-root, #invoice-print-root * {
-            font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
+          #gms-bill-root .gms-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
           }
-          #invoice-print-root table { page-break-inside: auto !important; }
-          #invoice-print-root thead { display: table-header-group !important; }
-          /* tfoot defaults to table-footer-group, which browsers repeat
-             on every printed page (same mechanism as thead repeating).
-             We only want the TOTAL row once, on the last page, so force
-             it to behave like a normal row-group instead. */
-          #invoice-print-root tfoot { display: table-row-group !important; }
-          #invoice-print-root[data-paper="A5L"] th,
-          #invoice-print-root[data-paper="A5L"] td {
-            padding: 3px 4px !important;
-            font-size: 9.5pt !important;
-            line-height: 1.25 !important;
+          #gms-bill-root .gms-meta {
+            border-bottom: 1px solid #111 !important;
           }
-          #invoice-print-root tbody tr {
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
-            page-break-after: auto !important;
+          #gms-bill-root .gms-meta::before {
+            content: '' !important;
+            border-left: 1px solid #111 !important;
           }
-          #invoice-print-root .inv-print-totals,
-          #invoice-print-root .inv-print-footer {
-            page-break-inside: avoid !important;
-            break-inside: avoid !important;
+          #gms-bill-root .gms-table {
+            border-collapse: separate !important;
+            border-spacing: 0 !important;
+            border-left: 1px solid #111 !important;
+            border-top: 1px solid #111 !important;
+          }
+          #gms-bill-root .gms-table th,
+          #gms-bill-root .gms-table td {
+            border: none !important;
+            border-right: 1px solid #111 !important;
+            border-bottom: 1px solid #111 !important;
+          }
+          #gms-bill-root .gms-totals {
+            border-collapse: collapse !important;
+          }
+          #gms-bill-root .gms-totals td {
+            border: 1px solid #111 !important;
+          }
+          #gms-bill-root .gms-logo img {
+            width: 60px !important;
+            height: 60px !important;
+            display: block !important;
           }
         }
       `}</style>

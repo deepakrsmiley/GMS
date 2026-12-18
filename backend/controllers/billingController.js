@@ -906,6 +906,35 @@ exports.recordPayment = asyncHandler(async (req, res, next) => {
       new ErrorResponse("Cannot record payment for a cancelled bill", 400),
     );
 
+  const wantsAdjustment = req.body.discountAmount != null || req.body.roundOff != null;
+  let projectedTotal = Number(bill.totalAmount) || 0;
+  if (wantsAdjustment) {
+    const subtotal = (bill.items || []).reduce(
+      (sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0),
+      0,
+    );
+    const gst = (bill.items || []).reduce((sum, item) => sum + (Number(item.gstAmount) || 0), 0);
+    const base = subtotal + gst;
+    const discountAmount = Math.min(
+      base,
+      Math.max(0, Number(req.body.discountAmount != null ? req.body.discountAmount : bill.discountAmount) || 0),
+    );
+    const roundOff = Number(Number(req.body.roundOff != null ? req.body.roundOff : bill.roundOff || 0).toFixed(2));
+    if (roundOff < -10 || roundOff > 10) {
+      return next(new ErrorResponse("Round off must stay between -10 and 10", 400));
+    }
+    projectedTotal = Number(Math.max(0, base - discountAmount + roundOff).toFixed(2));
+    const already = Number(bill.paidAmount || 0) + Number(bill.advanceAmount || 0);
+    if (projectedTotal + 0.009 < already) {
+      return next(new ErrorResponse("Discount cannot take the bill below the amount already received", 400));
+    }
+    bill.discount = base > 0 ? (discountAmount / base) * 100 : 0;
+    bill.roundOff = roundOff;
+  }
+
+  const note = String(req.body.remarks || "").trim().slice(0, 180);
+  if (note) bill.notes = bill.notes ? `${bill.notes} | ${note}` : note;
+
   const paymentLines = normalizePaymentLines(req.body.payments, req.user._id);
   const singleMode = ["cash", "card", "upi", "cheque", "insurance", "online"].includes(req.body.mode)
     ? req.body.mode
@@ -921,12 +950,25 @@ exports.recordPayment = asyncHandler(async (req, res, next) => {
         paidAt: new Date(),
       }]
       : []);
+  const reference = req.body.reference ? String(req.body.reference).slice(0, 80) : "";
+  entries.forEach((payment) => {
+    if (!payment.reference && reference) payment.reference = reference;
+  });
+
   if (!entries.length) {
-    return next(new ErrorResponse("Enter a payment amount", 400));
+    if (!wantsAdjustment && !note) {
+      return next(new ErrorResponse("Enter a payment amount", 400));
+    }
+    await bill.save();
+    const adjustedOnly = await Bill.findById(bill._id)
+      .populate("patient", "patientId name phone")
+      .populate("ipAdmission", "admissionNumber")
+      .populate("items.medicine", "name");
+    return res.status(200).json({ success: true, data: adjustedOnly });
   }
 
   const amount = sumPaymentLines(entries);
-  const outstanding = bill.totalAmount - (bill.paidAmount + bill.advanceAmount);
+  const outstanding = projectedTotal - (Number(bill.paidAmount) || 0) - (Number(bill.advanceAmount) || 0);
 
   if (amount > outstanding + 0.01) {
     return next(

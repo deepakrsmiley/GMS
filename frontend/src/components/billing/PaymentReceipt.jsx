@@ -87,13 +87,20 @@ export default function PaymentReceipt({ receipt, onClose }) {
           {lines.map((row, idx) => (
             <Row key={idx} label={`Paid now · ${modeLabel(row.mode)}`} value={money(row.amount)} strong />
           ))}
+          {Number(receipt.tendered) > paidNow + 0.009 && (
+            <Row label="Patient gave" value={money(receipt.tendered)} />
+          )}
+          {Number(receipt.change) > 0.009 && (
+            <Row label="Cash returned" value={money(receipt.change)} strong />
+          )}
           <Row label="Balance remaining" value={money(balance)} strong />
           <div style={{
             marginTop: 22, textAlign: 'center', background: '#f0fdf4', borderRadius: 10, padding: '14px 12px',
           }}>
             <p style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#047857' }}>Thank you</p>
             <p style={{ margin: '6px 0 0', fontSize: 13, color: '#065f46' }}>
-              We have received {money(paidNow)}.
+              We have received {money(Number(receipt.tendered) > paidNow ? receipt.tendered : paidNow)}.
+              {Number(receipt.change) > 0.009 ? ` Return ${money(receipt.change)} to the patient.` : ''}
               {balance > 0.009
                 ? ` Balance remaining is ${money(balance)}.`
                 : ' This invoice is fully paid.'}
