@@ -5,8 +5,8 @@ const GW = 734;
 const GH = 499;
 const INK = '#111111';
 const FOOTER_RULE = 459;
-const COL_PCT = [5, 27, 15, 8, 6, 9, 9, 8, 13];
-const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Rate', 'Disc %', 'Amount'];
+const COL_PCT = [5, 30, 15, 9, 7, 11, 9, 14];
+const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Disc %', 'Amount'];
 
 function resolvePaper(size) {
   const key = String(size || 'A5').toUpperCase().replace(/[\s_-]/g, '');
@@ -336,7 +336,7 @@ function drawPage(doc, g, model, bill, branding, pageItems, startIndex, pageNo, 
 
   pageItems.forEach((item, i) => {
     const top = tableTop + headH + i * rowH + 4;
-    const cells = [String(startIndex + i + 1), item.description, item.batch, item.expiry, item.qty, item.mrp, item.rate, item.disc, item.amount];
+    const cells = [String(startIndex + i + 1), item.description, item.batch, item.expiry, item.qty, item.mrp, item.disc, item.amount];
     cells.forEach((value, c) => {
       const colW = cols[c + 1] - cols[c];
       const align = c <= 1 ? 'left' : (c <= 3 ? 'center' : 'right');
