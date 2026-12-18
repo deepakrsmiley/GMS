@@ -5,7 +5,7 @@ const GW = 734;
 const GH = 499;
 const INK = '#111111';
 const FOOTER_RULE = 459;
-const COL_PCT = [5, 26, 15, 9, 6, 10, 10, 8, 11];
+const COL_PCT = [5, 27, 15, 8, 6, 9, 9, 8, 13];
 const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Rate', 'Disc %', 'Amount'];
 
 function resolvePaper(size) {
@@ -88,7 +88,7 @@ function billHeading(bill) {
   const ip = bill?.billType === 'ip' || bill?.ipAdmission?.admissionNumber || bill?.ipAdmission?._id;
   if (ip) return ['IN PATIENT BILL', 'IP Bill'];
   if (bill?.billType === 'lab') return ['LABORATORY BILL', 'Lab Bill'];
-  if (bill?.billType === 'pharmacy') return ['PHARMACY BILL', 'Pharmacy Bill'];
+  if (bill?.billType === 'pharmacy') return ['PHARMACY OUT PATIENT SALE', 'Retail Sale'];
   if (bill?.billType === 'package') return ['PACKAGE BILL', 'Package Bill'];
   return ['OUT PATIENT BILL', 'OP Bill'];
 }
@@ -181,10 +181,12 @@ function prepareBill(bill) {
   const totalRows = [
     { label: 'Total Amount', value: money(itemsTotal) },
     { label: 'Discount (-)', value: money(billDiscount) },
-    { label: 'GST', value: money(gst) },
+  ];
+  if (Math.abs(gst) > 0.009) totalRows.push({ label: 'GST', value: money(gst) });
+  totalRows.push(
     { label: 'Round Off', value: money(roundOff) },
     { label: 'Net Amount', value: money(net), strong: true },
-  ];
+  );
   if (advance > 0.009) totalRows.push({ label: 'Advance (-)', value: money(advance) });
   if (advance > 0.009 || (paid > 0.009 && balance > 0.009)) {
     if (paid > 0.009) totalRows.push({ label: 'Amount Paid', value: money(paid) });
@@ -259,17 +261,35 @@ function drawPage(doc, g, model, bill, branding, pageItems, startIndex, pageNo, 
   strokeInk(doc);
   rectTop(doc, g, 1, 1, GW - 2, GH - 2).stroke();
 
+  const sideW = width * (1 / 3.6);
+  const midW = width - sideW * 2;
+  const leftCol = left;
+  const midCol = left + sideW;
+  const rightCol = left + sideW + midW;
   if (logo) {
     try {
-      doc.image(logo, X(g, 12), Y(g, 8), { fit: [56 * g.scale, 56 * g.scale] });
+      doc.image(logo, X(g, leftCol + 2), Y(g, 8), { fit: [52 * g.scale, 52 * g.scale] });
     } catch { /* logo is optional */ }
   }
 
-  textAt(doc, g, branding.hospitalName || 'Hospital', 78, 8, 16, { width: 470, align: 'center', bold: true });
-  if (branding.address) textAt(doc, g, branding.address, 78, 30, 9, { width: 470, align: 'center' });
-  textAt(doc, g, model.title, 78, 48, 12, { width: 470, align: 'center', bold: true });
-  textAt(doc, g, `Phone : ${branding.phone || '—'}`, 556, 14, 9, { width: 168, align: 'right' });
-  if (branding.email) textAt(doc, g, branding.email, 556, 28, 9, { width: 168, align: 'right' });
+  textAt(doc, g, String(branding.hospitalName || 'Hospital').toUpperCase(), midCol, 8, 15, { width: midW, align: 'center', bold: true });
+  if (branding.address) textAt(doc, g, branding.address, midCol, 30, 8, { width: midW, align: 'center' });
+  textAt(doc, g, model.title, midCol, 48, 11, { width: midW, align: 'center', bold: true });
+  const contactX = rightCol + 2;
+  const contactLabelW = 48;
+  const contactColonX = contactX + contactLabelW;
+  const contactValueX = contactColonX + 10;
+  const contactValueW = Math.max(40, right - contactValueX);
+  const drawContact = (label, value, top, size = 9) => {
+    textAt(doc, g, label, contactX, top, size, { width: contactLabelW, bold: true });
+    textAt(doc, g, ':', contactColonX, top, size, { width: 10, align: 'center', bold: true });
+    textAt(doc, g, value || '—', contactValueX, top, size, { width: contactValueW });
+    return top + 13;
+  };
+  let contactTop = 10;
+  contactTop = drawContact('DL No.', branding.drugLicenseNumber, contactTop);
+  contactTop = drawContact('GSTIN', branding.gstNumber, contactTop);
+  drawContact('Phone', branding.phone, contactTop);
 
   hline(doc, g, 1, 733, 78);
 
@@ -301,9 +321,12 @@ function drawPage(doc, g, model, bill, branding, pageItems, startIndex, pageNo, 
   const headH = 22;
   const rowH = 18;
   const tableH = headH + Math.max(pageItems.length, 1) * rowH;
+  strokeInk(doc);
+  rectTop(doc, g, left, tableTop, width, headH).fillAndStroke('#f0f0f0', INK);
   cols.forEach((col) => vline(doc, g, col, tableTop, tableH));
   hline(doc, g, left, right, tableTop);
   hline(doc, g, left, right, tableTop + headH);
+  hline(doc, g, left, right, tableTop + tableH);
   pageItems.forEach((_, i) => hline(doc, g, left, right, tableTop + headH + (i + 1) * rowH));
   if (!pageItems.length) hline(doc, g, left, right, tableTop + headH + rowH);
 
@@ -316,7 +339,7 @@ function drawPage(doc, g, model, bill, branding, pageItems, startIndex, pageNo, 
     const cells = [String(startIndex + i + 1), item.description, item.batch, item.expiry, item.qty, item.mrp, item.rate, item.disc, item.amount];
     cells.forEach((value, c) => {
       const colW = cols[c + 1] - cols[c];
-      const align = c === 1 ? 'left' : (c <= 3 ? 'center' : 'right');
+      const align = c <= 1 ? 'left' : (c <= 3 ? 'center' : 'right');
       const pad = 4;
       textAt(doc, g, value, cols[c] + pad, top, 9, { width: colW - pad * 2, align });
     });

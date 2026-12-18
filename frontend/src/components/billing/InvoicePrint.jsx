@@ -6,7 +6,7 @@ import { useBranding } from '../../hooks/useBranding';
 /* Sri Sanjeevi outpatient bill — A5 landscape, matching the hospital bill sheet. */
 
 const HEADERS = ['No.', 'Description', 'Batch No.', 'Exp. Date', 'Qty', 'MRP', 'Rate', 'Disc %', 'Amount'];
-const COL_WIDTHS = ['5%', '26%', '15%', '9%', '6%', '10%', '10%', '8%', '11%'];
+const COL_WIDTHS = ['5%', '27%', '15%', '8%', '6%', '9%', '9%', '8%', '13%'];
 const FULL_CAP = 12;
 const DISCLAIMER = 'PAYMENT IS DUE UPON RECEIPT. ALL DISPUTES ARE SUBJECT TO LOCAL JURISDICTION. MEDICINES ONCE SOLD WILL NOT BE TAKEN BACK.';
 
@@ -69,9 +69,19 @@ function billHeading(bill) {
   const ip = bill?.billType === 'ip' || bill?.ipAdmission?.admissionNumber || bill?.ipAdmission?._id;
   if (ip) return ['IN PATIENT BILL', 'IP Bill'];
   if (bill?.billType === 'lab') return ['LABORATORY BILL', 'Lab Bill'];
-  if (bill?.billType === 'pharmacy') return ['PHARMACY BILL', 'Pharmacy Bill'];
+  if (bill?.billType === 'pharmacy') return ['PHARMACY OUT PATIENT SALE', 'Retail Sale'];
   if (bill?.billType === 'package') return ['PACKAGE BILL', 'Package Bill'];
   return ['OUT PATIENT BILL', 'OP Bill'];
+}
+
+function ContactLine({ label, value }) {
+  return (
+    <div className="gms-contact-row">
+      <span className="gms-contact-lbl">{label}</span>
+      <span className="gms-contact-colon">:</span>
+      <span className="gms-contact-val">{value || '—'}</span>
+    </div>
+  );
 }
 
 function patientTypeLabel(bill, net) {
@@ -142,7 +152,8 @@ function BillPage({
   hospitalName,
   hospitalAddress,
   phone,
-  email,
+  gstNumber,
+  drugLicenseNumber,
   title,
   patientName,
   doctorName,
@@ -154,26 +165,28 @@ function BillPage({
   billType,
   totalRows,
   summary,
+  disclaimer,
 }) {
   const numeric = new Set([4, 5, 6, 7, 8]);
   return (
     <div className="gms-page">
-      <div className="gms-head">
+      <header className="gms-head">
         <div className="gms-logo">
           {logo ? <img src={logo} alt="" /> : null}
         </div>
         <div className="gms-head-center">
-          <div className="gms-hospital">{hospitalName}</div>
+          <div className="gms-hospital">{String(hospitalName || '').toUpperCase()}</div>
           {hospitalAddress ? <div className="gms-address">{hospitalAddress}</div> : null}
           <div className="gms-title">{title}</div>
         </div>
         <div className="gms-contact">
-          <div>Phone : {phone || '—'}</div>
-          {email ? <div>{email}</div> : null}
+          <ContactLine label="DL No." value={drugLicenseNumber} />
+          <ContactLine label="GSTIN" value={gstNumber} />
+          <ContactLine label="Phone" value={phone} />
         </div>
-      </div>
+      </header>
 
-      <div className="gms-meta">
+      <section className="gms-meta">
         <div className="gms-meta-col">
           <MetaLine label="Patient Name" value={patientName} />
           <MetaLine label="Doctor Name" value={doctorName} />
@@ -186,7 +199,7 @@ function BillPage({
           <MetaLine label="Patient Type" value={patientType} />
           <MetaLine label="Bill Type" value={billType} />
         </div>
-      </div>
+      </section>
 
       <table className="gms-table">
         <colgroup>
@@ -213,7 +226,7 @@ function BillPage({
             return (
               <tr key={`${startIndex}-${i}`}>
                 {cells.map((value, c) => (
-                  <td key={c} className={c === 1 ? 'left' : (numeric.has(c) ? 'num' : 'mid')}>
+                  <td key={c} className={c === 0 || c === 1 ? 'left' : (numeric.has(c) ? 'num' : 'mid')}>
                     <span>{value}</span>
                   </td>
                 ))}
@@ -251,10 +264,10 @@ function BillPage({
         ) : <div />}
       </div>
 
-      <div className="gms-foot">
-        <span>{DISCLAIMER}</span>
+      <footer className="gms-foot">
+        <span>{disclaimer || DISCLAIMER}</span>
         <span>Page {pageNo} of {pageCount}</span>
-      </div>
+      </footer>
     </div>
   );
 }
@@ -308,10 +321,12 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
   const totalRows = [
     { label: 'Total Amount', value: money(itemsTotal) },
     { label: 'Discount (-)', value: money(billDiscount) },
-    { label: 'GST', value: money(gst) },
+  ];
+  if (Math.abs(gst) > 0.009) totalRows.push({ label: 'GST', value: money(gst) });
+  totalRows.push(
     { label: 'Round Off', value: money(roundOff) },
     { label: 'Net Amount', value: money(net), strong: true },
-  ];
+  );
   if (advance > 0.009) totalRows.push({ label: 'Advance (-)', value: money(advance) });
   if (advance > 0.009 || (paid > 0.009 && balance > 0.009)) {
     if (paid > 0.009) totalRows.push({ label: 'Amount Paid', value: money(paid) });
@@ -388,7 +403,8 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
               hospitalName={hospitalName}
               hospitalAddress={branding.address || ''}
               phone={branding.phone || ''}
-              email={branding.email || ''}
+              gstNumber={branding.gstNumber || ''}
+              drugLicenseNumber={branding.drugLicenseNumber || ''}
               title={title}
               patientName={(bill.patient?.name || 'WALK-IN CUSTOMER').toUpperCase()}
               doctorName={bill.doctor?.name || '—'}
@@ -399,6 +415,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
               patientType={patientTypeLabel(bill, net)}
               billType={typeLabel}
               totalRows={totalRows}
+              disclaimer={(branding.invoiceTerms || '').trim() || DISCLAIMER}
               summary={{
                 count: items.length,
                 preparedBy,
@@ -478,81 +495,110 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
           min-height: 499px;
           box-sizing: border-box;
           background: #fff;
-          color: #111;
+          color: #000;
           font-family: Arial, Helvetica, sans-serif;
-          border: 1px solid #111;
-          padding: 8px 10px 6px;
+          border: 1px solid #000;
+          padding: 6px 8px 5px;
           display: flex;
           flex-direction: column;
           box-shadow: 0 22px 50px rgba(15, 23, 42, 0.16);
         }
         #gms-bill-root .gms-page + .gms-page { margin-top: 16px; }
         #gms-bill-root .gms-head {
-          position: relative;
-          min-height: 72px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          text-align: center;
-          padding: 0 180px 8px;
-          border-bottom: 1px solid #111;
+          display: grid;
+          grid-template-columns: 1fr 1.6fr 1fr;
+          align-items: start;
+          column-gap: 12px;
+          min-height: 76px;
+          padding: 2px 0 8px;
+          border-bottom: 1px solid #000;
         }
         #gms-bill-root .gms-logo {
-          position: absolute;
-          left: 0;
-          top: 2px;
-          width: 64px;
-          height: 64px;
+          width: 100%;
+          min-height: 60px;
           display: flex;
-          align-items: center;
-          justify-content: center;
+          align-items: flex-start;
+          justify-content: flex-start;
         }
         #gms-bill-root .gms-logo img {
-          width: 60px;
-          height: 60px;
+          width: 58px;
+          height: 58px;
           object-fit: contain;
           display: block;
         }
-        #gms-bill-root .gms-head-center { width: 100%; }
-        #gms-bill-root .gms-hospital { font-size: 20px; font-weight: 700; line-height: 1.15; }
-        #gms-bill-root .gms-address { font-size: 11px; line-height: 1.3; margin-top: 2px; }
-        #gms-bill-root .gms-title { font-size: 14px; font-weight: 700; letter-spacing: 0.4px; margin-top: 3px; }
+        #gms-bill-root .gms-head-center {
+          width: 100%;
+          text-align: center;
+          padding-top: 2px;
+        }
+        #gms-bill-root .gms-hospital {
+          font-size: 20px;
+          font-weight: 800;
+          line-height: 1.1;
+          letter-spacing: 0.3px;
+        }
+        #gms-bill-root .gms-address {
+          font-size: 10px;
+          line-height: 1.3;
+          margin-top: 2px;
+        }
+        #gms-bill-root .gms-title {
+          font-size: 12.5px;
+          font-weight: 800;
+          letter-spacing: 0.4px;
+          margin-top: 4px;
+        }
         #gms-bill-root .gms-contact {
-          position: absolute;
-          right: 0;
-          top: 10px;
-          width: 168px;
-          text-align: right;
+          width: 100%;
           font-size: 11px;
-          line-height: 1.35;
+          line-height: 1.45;
+          padding-top: 2px;
+        }
+        #gms-bill-root .gms-contact-row {
+          display: grid;
+          grid-template-columns: 52px 10px minmax(0, 1fr);
+          align-items: start;
+        }
+        #gms-bill-root .gms-contact-lbl,
+        #gms-bill-root .gms-contact-colon {
+          font-weight: 700;
+        }
+        #gms-bill-root .gms-contact-colon { text-align: center; }
+        #gms-bill-root .gms-contact-val {
+          text-align: left;
+          word-break: break-word;
+          overflow-wrap: anywhere;
         }
         #gms-bill-root .gms-meta {
           position: relative;
           display: grid;
           grid-template-columns: 1fr 1fr;
-          border-bottom: 1px solid #111;
-          margin: 0 0 6px;
+          border-bottom: 1px solid #000;
+          margin: 0 0 5px;
+          padding: 4px 0;
         }
         #gms-bill-root .gms-meta::before {
           content: '';
           position: absolute;
           left: 50%;
-          top: -1px;
-          bottom: -1px;
-          border-left: 1px solid #111;
+          top: 0;
+          bottom: 0;
+          width: 0;
+          border-left: 1px solid #000;
         }
-        #gms-bill-root .gms-meta-col { min-width: 0; padding: 3px 10px 3px 0; }
-        #gms-bill-root .gms-meta-col + .gms-meta-col { padding: 3px 0 3px 12px; }
+        #gms-bill-root .gms-meta-col { min-width: 0; padding: 0 8px 0 2px; }
+        #gms-bill-root .gms-meta-col + .gms-meta-col { padding: 0 2px 0 10px; }
         #gms-bill-root .gms-meta-row {
           display: grid;
-          grid-template-columns: 108px 16px minmax(0, 1fr);
+          grid-template-columns: 102px 12px minmax(0, 1fr);
           align-items: center;
-          height: 18px;
-          font-size: 12px;
-          line-height: 18px;
+          min-height: 17px;
+          font-size: 11.5px;
+          line-height: 17px;
         }
-        #gms-bill-root .gms-lbl { font-weight: 700; white-space: nowrap; }
-        #gms-bill-root .gms-colon { font-weight: 700; text-align: center; }
+        #gms-bill-root .gms-lbl,
+        #gms-bill-root .gms-colon { font-weight: 700; }
+        #gms-bill-root .gms-colon { text-align: center; }
         #gms-bill-root .gms-val {
           min-width: 0;
           overflow: hidden;
@@ -590,6 +636,7 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
           white-space: normal;
           height: 26px;
           line-height: 1.15;
+          background: #f0f0f0;
         }
         #gms-bill-root .gms-table td.left { text-align: left; padding-left: 6px; }
         #gms-bill-root .gms-table td.mid { text-align: center; }
@@ -697,6 +744,11 @@ export default function InvoicePrint({ bill, onClose, onDownloadPdf, onDownloadP
             border: none !important;
             border-right: 1px solid #111 !important;
             border-bottom: 1px solid #111 !important;
+          }
+          #gms-bill-root .gms-table th {
+            background: #f0f0f0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           #gms-bill-root .gms-totals {
             border-collapse: collapse !important;
